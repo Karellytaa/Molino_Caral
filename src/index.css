@@ -1,5 +1,102 @@
 @import "tailwindcss";
 
+@layer utilities {
+  .bg-stone-900 {
+    background-color: #197348;
+  }
+
+  .hover\:bg-stone-800:hover,
+  .bg-stone-800 {
+    background-color: #145a38;
+  }
+
+  .hover\:bg-stone-700:hover,
+  .bg-stone-700 {
+    background-color: #0f472d;
+  }
+
+  .bg-stone-50 {
+    background-color: #eaf3ec;
+  }
+
+  .bg-white {
+    background-color: #fffdf7;
+  }
+
+  .text-stone-900 {
+    color: #26342c;
+  }
+
+  .text-stone-100,
+  .text-stone-200 {
+    color: #fffdf7;
+  }
+
+  .text-stone-300,
+  .text-stone-400,
+  .text-stone-500,
+  .text-stone-600 {
+    color: #496052;
+  }
+
+  .border-stone-200,
+  .border-stone-300,
+  .border-stone-800 {
+    border-color: #c9ded0;
+  }
+
+  .text-amber-400,
+  .text-amber-500,
+  .text-amber-700,
+  .text-amber-800,
+  .text-amber-900 {
+    color: #9a6b00;
+  }
+
+  .bg-amber-50,
+  .bg-amber-100 {
+    background-color: #fff4d6;
+  }
+
+  .bg-amber-400,
+  .bg-amber-700 {
+    background-color: #f4b82e;
+  }
+
+  .hover\:bg-amber-300:hover,
+  .hover\:bg-amber-800:hover {
+    background-color: #d99d16;
+  }
+
+  .border-amber-500,
+  .border-amber-700 {
+    border-color: #f4b82e;
+  }
+
+  .text-red-700,
+  .text-red-800,
+  .text-red-900 {
+    color: #b83228;
+  }
+
+  .bg-red-50,
+  .bg-red-100 {
+    background-color: #fde9e7;
+  }
+
+  .bg-red-700 {
+    background-color: #d94336;
+  }
+
+  .hover\:bg-red-800:hover {
+    background-color: #b83228;
+  }
+
+  .border-red-200 {
+    border-color: #efb4ae;
+  }
+}
+
 @layer base {
   :root {
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -9,8 +106,8 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #F8F7F4;
-    color: #1C1917;
+    background-color: #FFFDF7;
+    color: #26342C;
   }
 
   h1, h2, h3, h4, .font-display {
