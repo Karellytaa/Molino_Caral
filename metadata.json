@@ -1,0 +1,6 @@
+{
+  "name": "ERP Ligero Molino Caral",
+  "description": "Sistema web mobile-first para gestión de acopio, producción, inventario, ventas, finanzas y auditoría del Molino Caral en Chongoyape, Lambayeque.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

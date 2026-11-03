@@ -1,0 +1,102 @@
+// Tipos principales del ERP Ligero Molino Caral (Chongoyape, Lambayeque)
+
+export type RolCodigo =
+  | 'operario'
+  | 'gerente_operaciones'
+  | 'gerente_general'
+  | 'gerente_comercial'
+  | 'gerente_finanzas';
+
+export interface RolDefinicion {
+  id: string;
+  codigo: RolCodigo;
+  nombre: string;
+  descripcion: string;
+}
+
+export interface PerfilUsuario {
+  id: string;
+  email: string;
+  nombre_completo: string;
+  dni: string;
+  cargo: string;
+  telefono: string;
+  activo: boolean;
+  roles: RolCodigo[];
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export type AccionBitacora = 'INSERT' | 'UPDATE' | 'DELETE';
+
+export interface EntradaBitacora {
+  id: number;
+  usuario_id: string | null;
+  usuario_nombre: string;
+  accion: AccionBitacora;
+  tabla: string;
+  registro_id: string;
+  fecha: string;
+  valor_anterior: Record<string, unknown> | null;
+  valor_nuevo: Record<string, unknown> | null;
+}
+
+export type TipoAviso = 'venta_generada' | 'cuota_atrasada' | 'fecha_anejado';
+
+export interface AvisoSistema {
+  id: string;
+  tipo: TipoAviso;
+  titulo: string;
+  mensaje: string;
+  destinatario_rol: RolCodigo;
+  destinatario_usuario_id?: string | null;
+  canal: 'app' | 'whatsapp';
+  referencia_id?: string | null;
+  leido: boolean;
+  fecha: string;
+}
+
+export interface DefinicionInterfaz {
+  codigo: string; // Ej: 'IF-01', 'IF-02', 'IF-03'
+  nombre: string;
+  modulo: 'Seguridad y Auditoría' | 'Catálogos y Maestros' | 'Acopio y Costos' | 'Producción y Rendimiento' | 'Inventario y Añejado' | 'Comercial, Caja y Garita' | 'Opcionales y Tablero';
+  rolesPermitidos: RolCodigo[];
+  etapa: 1 | 2 | 3 | 4;
+  habilitadaEtapa1: boolean;
+  descripcionCorta: string;
+}
+
+export interface PresentacionSemilla {
+  codigo: string;
+  nombre: string;
+  kg: number;
+}
+
+export interface VariedadSemilla {
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+}
+
+export interface EquipoSemilla {
+  codigo: string;
+  nombre: string;
+  orden_linea: number;
+}
+
+export interface ProductoSemilla {
+  codigo: string;
+  nombre: string;
+  categoria: 'ARROZ_PILADO' | 'SUBPRODUCTO' | 'CASCARA';
+}
+
+export interface FormularioUsuarioInput {
+  id?: string;
+  email: string;
+  nombre_completo: string;
+  dni: string;
+  cargo: string;
+  telefono: string;
+  activo: boolean;
+  roles: RolCodigo[];
+}
