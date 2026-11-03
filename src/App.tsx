@@ -119,7 +119,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F7F4] text-stone-900 pb-20 md:pb-8">
+    <div className="min-h-screen flex flex-col bg-[#FFFDF7] text-stone-900 pb-20 md:pb-8">
       {/* Barra Superior con contador de Avisos (Regla 9) */}
       <TopBar
         usuarioActual={usuarioActual}
