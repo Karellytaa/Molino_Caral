@@ -489,14 +489,17 @@ export async function listarAvisosERP(): Promise<AvisoSistema[]> {
       .from('avisos')
       .select('*')
       .order('fecha', { ascending: false });
-    if (!error && data) return data as AvisoSistema[];
+    if (error) throw new Error(`No se pudieron cargar las notificaciones: ${error.message}`);
+    return (data || []) as AvisoSistema[];
   }
   return leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA);
 }
 
 export async function marcarAvisoLeidoERP(avisoId: string): Promise<AvisoSistema[]> {
   if (supabase) {
-    await supabase.from('avisos').update({ leido: true }).eq('id', avisoId);
+    const { error } = await supabase.from('avisos').update({ leido: true }).eq('id', avisoId);
+    if (error) throw new Error(`No se pudo marcar la notificación: ${error.message}`);
+    return listarAvisosERP();
   }
   const avisos = leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA);
   const actualizados = avisos.map((a) => (a.id === avisoId ? { ...a, leido: true } : a));
