@@ -59,7 +59,7 @@ export const MapaInterfacesRol: React.FC<MapaInterfacesRolProps> = ({
               onClick={() => setMostrarSoloMisRoles(true)}
               className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 mostrarSoloMisRoles
-                  ? 'bg-white text-stone-900 shadow-xs'
+                  ? 'selected-control bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
@@ -70,7 +70,7 @@ export const MapaInterfacesRol: React.FC<MapaInterfacesRolProps> = ({
               onClick={() => setMostrarSoloMisRoles(false)}
               className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 !mostrarSoloMisRoles
-                  ? 'bg-white text-stone-900 shadow-xs'
+                  ? 'selected-control bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >

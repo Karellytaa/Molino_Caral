@@ -137,7 +137,7 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
                 onClick={() => setAccionFiltro(acc)}
                 className={`flex-1 min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   accionFiltro === acc
-                    ? 'bg-white text-stone-900 shadow-xs'
+                    ? 'selected-control bg-white text-stone-900 shadow-xs'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >

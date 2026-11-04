@@ -260,7 +260,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 onClick={() => setFiltroRol(tab.id)}
                 className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   filtroRol === tab.id
-                    ? 'bg-white text-stone-900 shadow-xs'
+                    ? 'selected-control bg-white text-stone-900 shadow-xs'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
@@ -575,7 +575,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                         key={rol.codigo}
                         className={`group min-h-[64px] p-3 rounded-2xl border flex items-center gap-3 cursor-pointer transition-all ${
                           marcado
-                            ? 'border-[#f4b82e] bg-[#fff7df] shadow-sm'
+                            ? 'selected-control border-[#f4b82e] bg-[#fff7df] shadow-sm'
                             : 'border-stone-200 bg-white hover:border-[#79a98a] hover:bg-[#f5faf6]'
                         }`}
                       >
@@ -599,12 +599,14 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                           )}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-bold text-stone-900 leading-tight">
+                          <span className="selected-control-text block text-sm font-bold text-stone-900 leading-tight">
                             {rol.nombre}
                           </span>
                           <span
                             className={`block text-[10px] font-semibold uppercase tracking-wide mt-1 ${
-                              marcado ? 'text-[#9a6b00]' : 'text-stone-500'
+                              marcado
+                                ? 'selected-control-text text-[#9a6b00]'
+                                : 'text-stone-500'
                             }`}
                           >
                             {marcado ? 'Rol asignado' : 'Disponible'}

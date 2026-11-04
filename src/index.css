@@ -233,8 +233,21 @@
 }
 
 [data-theme='dark'] .inicio-bienvenida {
-  background: linear-gradient(110deg, #29352d 0%, #203328 52%, #244b34 100%) !important;
-  border-color: #4b7457 !important;
+  background: linear-gradient(110deg, #3a281f 0%, #202522 48%, #155334 100%) !important;
+  border-color: #397654 !important;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 18%) !important;
+}
+
+[data-theme='dark'] .inicio-bienvenida h1 {
+  color: #fff8f0 !important;
+}
+
+[data-theme='dark'] .inicio-bienvenida p {
+  color: #a9b5b0 !important;
+}
+
+[data-theme='dark'] .inicio-bienvenida p:first-child {
+  color: #42d486 !important;
 }
 
 /* A selected light control must keep dark text in dark mode. */
@@ -247,4 +260,21 @@
 /* Keep hovered table rows readable in dark mode. */
 [data-theme='dark'] tbody tr:hover {
   background-color: #294333 !important;
+}
+
+/* Selected controls use a light surface, so their labels must remain dark in every theme. */
+.selected-control,
+.selected-control .selected-control-text {
+  color: #26342c !important;
+}
+
+.menu-item-active {
+  background-color: #fff0e3;
+  border-left: 4px solid #e85d04;
+  padding-left: 8px;
+}
+
+[data-theme='dark'] .menu-item-active {
+  background-color: #3a281f;
+  color: #ffb078 !important;
 }

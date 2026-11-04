@@ -1,5 +1,24 @@
 import React, { useState } from 'react';
-import { Bell, Check, LogOut, Menu, Moon, Sun } from 'lucide-react';
+import {
+  Bell,
+  BookOpen,
+  Check,
+  ClipboardList,
+  Factory,
+  FileBarChart,
+  Home,
+  Landmark,
+  LogOut,
+  Menu,
+  Moon,
+  Package,
+  ReceiptText,
+  ShoppingCart,
+  Sprout,
+  Sun,
+  Truck,
+  Users,
+} from 'lucide-react';
 import { AvisoSistema, PerfilUsuario } from '../types/erp';
 import { formatearFechaPeru } from '../utils/erpRules';
 
@@ -24,19 +43,33 @@ const ETIQUETAS_ROL: Record<string, string> = {
   gerente_finanzas: 'G. Finanzas',
 };
 
-const enlaces = [
-  { codigo: 'INICIO', etiqueta: 'Inicio' },
+const gruposEnlaces = [
   {
-    codigo: 'IF-02',
-    etiqueta: 'Usuarios y Roles',
-    rolesPermitidos: ['gerente_general'],
+    titulo: 'Principal',
+    enlaces: [{ codigo: 'INICIO', etiqueta: 'Inicio', icono: Home }],
   },
   {
-    codigo: 'IF-03',
-    etiqueta: 'Bitácora',
+    titulo: 'Operaciones',
+    enlaces: [
+      { codigo: 'CATALOGOS', etiqueta: 'Catálogos', icono: BookOpen },
+      { codigo: 'ACOPIO', etiqueta: 'Acopio', icono: Sprout },
+      { codigo: 'PRODUCCION', etiqueta: 'Producción', icono: Factory },
+      { codigo: 'INVENTARIO', etiqueta: 'Inventario', icono: Package },
+      { codigo: 'COMERCIALIZACION', etiqueta: 'Comercialización', icono: ShoppingCart },
+      { codigo: 'FINANZAS_COBRANZA', etiqueta: 'Finanzas y Cobranza', icono: Landmark },
+      { codigo: 'SUBPRODUCTOS_DESPACHOS', etiqueta: 'Subproductos y Despachos', icono: Truck },
+    ],
+  },
+  {
+    titulo: 'Administración',
+    enlaces: [
+      { codigo: 'IF-02', etiqueta: 'Usuarios y Roles', icono: Users },
+      { codigo: 'IF-03', etiqueta: 'Bitácora', icono: ClipboardList },
+      { codigo: 'NOTIFICACIONES', etiqueta: 'Notificaciones', icono: ReceiptText },
+      { codigo: 'REPORTES', etiqueta: 'Reportes', icono: FileBarChart },
+    ],
     rolesPermitidos: ['gerente_general'],
   },
-  { codigo: 'CATALOGOS', etiqueta: 'Catálogos' },
 ];
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -54,10 +87,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [avisosAbierto, setAvisosAbierto] = useState(false);
   const noLeidos = avisosUsuario.filter((aviso) => !aviso.leido);
   const roles = usuarioActual.roles.map((rol) => ETIQUETAS_ROL[rol] || rol).join(' + ');
-  const enlacesVisibles = enlaces.filter(
-    (enlace) =>
-      !enlace.rolesPermitidos ||
-      enlace.rolesPermitidos.some((rol) => usuarioActual.roles.includes(rol as PerfilUsuario['roles'][number]))
+  const gruposVisibles = gruposEnlaces.filter(
+    (grupo) =>
+      !grupo.rolesPermitidos ||
+      grupo.rolesPermitidos.some((rol) =>
+        usuarioActual.roles.includes(rol as PerfilUsuario['roles'][number])
+      )
   );
   const iniciales = usuarioActual.nombre_completo
     .split(/\s+/)
@@ -196,27 +231,35 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
       <aside
         aria-label="Panel lateral de navegación"
-        className={`fixed left-0 top-[88px] z-20 h-[calc(100vh-88px)] w-64 border-r border-[#d7e2da] bg-[#fffdf7] px-4 py-6 shadow-lg transition-transform duration-200 ${
+        className={`fixed left-0 top-[88px] z-20 h-[calc(100vh-88px)] w-64 overflow-y-auto overscroll-contain border-r border-[#d7e2da] bg-[#fffdf7] px-4 py-6 shadow-lg transition-transform duration-200 ${
           panelLateralAbierto ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-[#496052]">
           Módulos del sistema
         </p>
-        <nav aria-label="Navegación principal" className="space-y-1">
-          {enlacesVisibles.map((enlace) => (
-            <button
-              key={enlace.codigo}
-              type="button"
-              onClick={() => navegar(enlace.codigo)}
-              className={`flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm font-medium transition-colors ${
-                interfazActiva === enlace.codigo
-                  ? 'bg-[#eaf3ec] font-bold text-[#197348]'
-                  : 'text-[#496052] hover:bg-[#eaf3ec] hover:text-[#197348]'
-              }`}
-            >
-              {enlace.etiqueta}
-            </button>
+        <nav aria-label="Navegación principal" className="space-y-5">
+          {gruposVisibles.map((grupo) => (
+            <div key={grupo.titulo} className="space-y-1">
+              <p className="px-3 text-[11px] font-bold uppercase tracking-[0.12em] text-[#496052]">
+                {grupo.titulo}
+              </p>
+              {grupo.enlaces.map((enlace) => (
+                <button
+                  key={enlace.codigo}
+                  type="button"
+                  onClick={() => navegar(enlace.codigo)}
+                  className={`menu-item flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors ${
+                    interfazActiva === enlace.codigo
+                      ? 'menu-item-active font-bold text-[#c45108]'
+                      : 'text-[#496052] hover:bg-[#eaf3ec] hover:text-[#197348]'
+                  }`}
+                >
+                  <enlace.icono className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
+                  <span>{enlace.etiqueta}</span>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>
