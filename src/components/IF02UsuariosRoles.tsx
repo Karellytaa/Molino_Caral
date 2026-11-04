@@ -1,4 +1,3 @@
-// IF-02: Gestión de Usuarios y Roles (Exclusivo gerente_general, RLS + RPC transaccional)
 import React, { useState } from 'react';
 import {
   AlertCircle,
@@ -9,6 +8,7 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -18,14 +18,9 @@ import {
   RolCodigo,
 } from '../types/erp';
 import {
-  CATALOGO_INTERFACES,
-  EQUIPOS_SEMILLA,
-  PRESENTACIONES_SEMILLA,
   ROLES_SEMILLA,
-  VARIEDADES_SEMILLA,
 } from '../data/seedData';
 import {
-  filtrarInterfacesPorRoles,
   formatearFechaPeru,
   tienePermisoPorRoles,
   validarFormularioUsuario,
@@ -74,7 +69,6 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
 
   const tieneAccesoRLS = tienePermisoPorRoles(usuarioActual.roles, ['gerente_general']);
 
-  // Regla 2: Bloqueo real por Row Level Security cuando el usuario no es gerente_general
   if (!tieneAccesoRLS) {
     return (
       <div className="bg-white border border-red-200 rounded-2xl p-6 sm:p-8 max-w-2xl mx-auto my-6 space-y-4">
@@ -83,23 +77,15 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             <Lock className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs font-mono text-red-700 font-semibold">
-              IF-02 · POLÍTICA RLS: pol_usuario_roles_write_gg
-            </div>
             <h1 className="text-xl font-bold text-stone-900">
-              Acceso Restringido a Gerencia General
+              Acceso restringido
             </h1>
           </div>
         </div>
 
         <p className="text-sm text-stone-600 leading-relaxed">
-          Estás autenticado como <strong>{usuarioActual.nombre_completo}</strong> con los roles{' '}
-          <span className="font-mono font-semibold text-stone-900">
-            ({usuarioActual.roles.join(' + ')})
-          </span>
-          . Según las Reglas 1 y 2, solo el rol <span className="font-mono">gerente_general</span>{' '}
-          puede administrar usuarios y asignar roles mediante el RPC{' '}
-          <span className="font-mono">rpc_actualizar_usuario_y_roles</span>.
+          Esta sección está disponible únicamente para usuarios con permisos de administración.
+          Tu cuenta actual no tiene autorización para gestionar colaboradores y roles.
         </p>
 
         <div className="pt-2 flex flex-wrap gap-3">
@@ -108,7 +94,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             onClick={onCambiarAGerenteGeneral}
             className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-semibold transition-colors cursor-pointer"
           >
-            Cambiar sesión a Carlos Mendoza (Gerente General)
+            Volver al inicio
           </button>
         </div>
       </div>
@@ -155,6 +141,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       telefono: u.telefono,
       activo: u.activo,
       roles: [...u.roles],
+      password: '',
     });
     setModalAbierto(true);
   };
@@ -184,8 +171,8 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       setModalAbierto(false);
       setExitoMensaje(
         formData.id
-          ? `Roles y datos de ${formData.nombre_completo} actualizados. Se registró automáticamente en IF-03 Bitácora.`
-          : `Colaborador ${formData.nombre_completo} registrado y auditado en IF-03 Bitácora.`
+          ? `Roles y datos de ${formData.nombre_completo} actualizados correctamente.`
+          : `Colaborador ${formData.nombre_completo} registrado correctamente.`
       );
     } catch (err: any) {
       // Regla 17: No cerramos el modal ni borramos los datos escritos para permitir reintento inmediato
@@ -197,31 +184,16 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     }
   };
 
-  const interfacesSumadasFormulario = filtrarInterfacesPorRoles(
-    CATALOGO_INTERFACES,
-    formData.roles
-  );
-
   return (
     <div className="space-y-8">
-      {/* Encabezado de IF-02 */}
       <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500 mb-1">
-              <span className="font-mono font-semibold text-amber-800">IF-02</span>
-              <span aria-hidden="true">·</span>
-              <span>Exclusivo Gerente General</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono">RPC: rpc_actualizar_usuario_y_roles</span>
-            </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-stone-900">
               Usuarios y Roles del Molino
             </h1>
             <p className="text-sm text-stone-600 mt-1 max-w-2xl">
-              Administra los colaboradores de Chongoyape. Un usuario puede tener varios roles y sus
-              permisos se suman en la base de datos (Reglas 1 y 2). Cada cambio queda registrado
-              automáticamente en la Bitácora (Regla 15).
+              Administra colaboradores, asigna roles y controla el estado de sus cuentas.
             </p>
           </div>
 
@@ -249,7 +221,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               onClick={onIrABitacora}
               className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-800 text-white text-xs font-semibold hover:bg-emerald-900"
             >
-              Ver registro en IF-03 Bitácora →
+              Ver historial de actividades →
             </button>
           </div>
         )}
@@ -398,77 +370,6 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
         ))}
       </div>
 
-      {/* Catálogos Semilla Cargados en Etapa 1 (Requisito 1c) */}
-      <section
-        aria-labelledby="titulo-semilla-etapa1"
-        className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 space-y-5"
-      >
-        <div>
-          <div className="text-xs font-mono text-amber-800 font-semibold">
-            ETAPA 1 (c) · DATOS SEMILLA EN BASE DE DATOS
-          </div>
-          <h2 id="titulo-semilla-etapa1" className="text-lg font-bold text-stone-900">
-            Resumen de Datos Semilla: Roles, Equipos, Presentaciones y Variedades
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
-            <h3 className="text-sm font-bold text-stone-900 mb-2">
-              5 Roles del Sistema (Regla 1)
-            </h3>
-            <ul className="space-y-1.5 text-xs text-stone-700">
-              {ROLES_SEMILLA.map((r) => (
-                <li key={r.codigo}>
-                  <span className="font-mono font-semibold text-amber-900">{r.codigo}</span> —{' '}
-                  {r.nombre}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
-            <h3 className="text-sm font-bold text-stone-900 mb-2">
-              9 Equipos de Planta
-            </h3>
-            <ul className="space-y-1 text-xs text-stone-700 font-mono tabular-nums">
-              {EQUIPOS_SEMILLA.map((eq) => (
-                <li key={eq.codigo}>
-                  {eq.orden_linea}. {eq.nombre}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
-            <h3 className="text-sm font-bold text-stone-900 mb-2">
-              5 Presentaciones (Regla 6)
-            </h3>
-            <ul className="space-y-1.5 text-xs text-stone-700 font-mono tabular-nums">
-              {PRESENTACIONES_SEMILLA.map((p) => (
-                <li key={p.codigo} className="flex justify-between">
-                  <span>{p.nombre}</span>
-                  <span className="font-semibold text-stone-900">{p.kg} kg</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
-            <h3 className="text-sm font-bold text-stone-900 mb-2">
-              4 Variedades de Ejemplo
-            </h3>
-            <ul className="space-y-1.5 text-xs text-stone-700">
-              {VARIEDADES_SEMILLA.map((v) => (
-                <li key={v.codigo}>
-                  <strong className="text-stone-900">{v.nombre}:</strong> {v.descripcion}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
       {/* Modal / Drawer para Crear o Editar Colaborador y sus Roles Sumados */}
       {modalAbierto && (
         <div
@@ -481,7 +382,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             <div className="flex items-center justify-between gap-3 border-b border-stone-200 pb-3">
               <div>
                 <span className="text-xs font-mono text-amber-800 font-semibold">
-                  IF-02 · TRANSACCIÓN RPC
+                  Gestión de colaborador
                 </span>
                 <h2 id="modal-usuario-titulo" className="text-lg font-bold text-stone-900">
                   {formData.id ? 'Editar Colaborador y Sumar Roles' : 'Registrar Nuevo Colaborador'}
@@ -515,7 +416,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   className="min-h-[44px] w-full px-3 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                 >
                   <RefreshCw className="w-4 h-4" />
-                  <span>Reintentar guardado (Tus datos no se borraron - Regla 17)</span>
+                  <span>Reintentar guardado</span>
                 </button>
               </div>
             )}
@@ -594,6 +495,32 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 font-mono text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
                   />
                 </div>
+
+                {!formData.id && (
+                  <div>
+                    <label
+                      htmlFor="campo-password"
+                      className="block text-xs font-semibold text-stone-700 mb-1"
+                    >
+                      Contraseña inicial *
+                    </label>
+                    <input
+                      id="campo-password"
+                      type="password"
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={formData.password || ''}
+                      onChange={(e) =>
+                        setFormData({ ...formData, password: e.target.value })
+                      }
+                      placeholder="Mínimo 8 caracteres"
+                      className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
+                    />
+                    <p className="text-[11px] text-stone-500 mt-1">
+                      Entrégala al colaborador por un canal seguro.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-center">
@@ -631,51 +558,72 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 </div>
               </div>
 
-              {/* Selección múltiple de roles cuyos permisos se suman (Regla 1) */}
               <div>
-                <span className="block text-xs font-bold text-stone-800 mb-1.5">
-                  Roles Asignados (Puedes marcar varios; sus permisos se suman — Regla 1) *
-                </span>
-                <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <span className="block text-xs font-bold text-stone-800">
+                    Roles asignados *
+                  </span>
+                  <span className="text-[11px] text-stone-500">
+                    Selecciona uno o varios
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {ROLES_SEMILLA.map((rol) => {
                     const marcado = formData.roles.includes(rol.codigo);
                     return (
                       <label
                         key={rol.codigo}
-                        className={`min-h-[52px] p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-colors ${
+                        className={`group min-h-[64px] p-3 rounded-2xl border flex items-center gap-3 cursor-pointer transition-all ${
                           marcado
-                            ? 'border-amber-700 bg-amber-50/50'
-                            : 'border-stone-200 bg-white hover:bg-stone-50'
+                            ? 'border-[#f4b82e] bg-[#fff7df] shadow-sm'
+                            : 'border-stone-200 bg-white hover:border-[#79a98a] hover:bg-[#f5faf6]'
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={marcado}
                           onChange={() => alternarRolEnFormulario(rol.codigo)}
-                          className="w-5 h-5 mt-0.5 accent-amber-700 shrink-0"
+                          className="sr-only"
                         />
-                        <div className="text-xs">
-                          <div className="font-bold text-stone-900">
-                            {rol.nombre}{' '}
-                            <span className="font-mono font-normal text-stone-500">
-                              ({rol.codigo})
-                            </span>
-                          </div>
-                          <div className="text-stone-600 mt-0.5">{rol.descripcion}</div>
-                        </div>
+                        <span
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                            marcado
+                              ? 'bg-[#f4b82e] text-[#26342c]'
+                              : 'bg-[#eaf3ec] text-[#197348] group-hover:bg-[#dceee2]'
+                          }`}
+                        >
+                          {marcado ? (
+                            <ShieldCheck className="w-4 h-4" />
+                          ) : (
+                            <ShieldAlert className="w-4 h-4" />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-stone-900 leading-tight">
+                            {rol.nombre}
+                          </span>
+                          <span
+                            className={`block text-[10px] font-semibold uppercase tracking-wide mt-1 ${
+                              marcado ? 'text-[#9a6b00]' : 'text-stone-500'
+                            }`}
+                          >
+                            {marcado ? 'Rol asignado' : 'Disponible'}
+                          </span>
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${
+                            marcado
+                              ? 'border-[#f4b82e] bg-[#f4b82e] text-[#26342c]'
+                              : 'border-[#9ab9a4] bg-transparent'
+                          }`}
+                        >
+                          {marcado && <span className="text-xs font-black">✓</span>}
+                        </span>
                       </label>
                     );
                   })}
                 </div>
-              </div>
-
-              <div className="p-3 rounded-xl bg-stone-100 text-xs text-stone-700">
-                Con los <strong>{formData.roles.length}</strong> roles seleccionados, este
-                colaborador tendrá acceso a{' '}
-                <strong className="font-mono text-stone-900">
-                  {interfacesSumadasFormulario.length} de las 34 interfaces
-                </strong>{' '}
-                del ERP.
               </div>
 
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2 border-t border-stone-200">
@@ -693,7 +641,11 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 >
                   <Plus className="w-4 h-4" />
                   <span>
-                    {guardando ? 'Ejecutando RPC...' : 'Guardar Usuario y Roles'}
+                    {guardando
+                      ? 'Guardando...'
+                      : formData.id
+                        ? 'Guardar cambios'
+                        : 'Registrar colaborador'}
                   </span>
                 </button>
               </div>

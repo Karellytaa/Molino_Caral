@@ -93,6 +93,7 @@ export interface ProductoSemilla {
 export interface FormularioUsuarioInput {
   id?: string;
   email: string;
+  password?: string;
   nombre_completo: string;
   dni: string;
   cargo: string;

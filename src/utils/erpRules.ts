@@ -142,6 +142,9 @@ export function validarFormularioUsuario(input: FormularioUsuarioInput): string 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoLimpio)) {
     return 'Ingresa un correo electrónico válido (ejemplo: usuario@molinocaral.pe).';
   }
+  if (!input.id && (!input.password || input.password.length < 8)) {
+    return 'Define una contraseña inicial de al menos 8 caracteres.';
+  }
   if (!input.cargo || input.cargo.trim().length < 2) {
     return 'Indica el cargo o puesto en el molino.';
   }

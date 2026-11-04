@@ -17,6 +17,22 @@ import { tienePermisoPorRoles } from '../utils/erpRules';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+let recordarSesion = true;
+
+const authStorage = {
+  getItem: (key: string) => {
+    const storage = recordarSesion ? localStorage : sessionStorage;
+    return storage.getItem(key);
+  },
+  setItem: (key: string, value: string) => {
+    const storage = recordarSesion ? localStorage : sessionStorage;
+    storage.setItem(key, value);
+  },
+  removeItem: (key: string) => {
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+  },
+};
 
 export const tieneSupabaseConfigurado = Boolean(
   supabaseUrl &&
@@ -27,7 +43,9 @@ export const tieneSupabaseConfigurado = Boolean(
 );
 
 export const supabase: SupabaseClient | null = tieneSupabaseConfigurado
-  ? createClient(supabaseUrl!, supabaseAnonKey!)
+  ? createClient(supabaseUrl!, supabaseAnonKey!, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: authStorage },
+    })
   : null;
 
 const STORAGE_KEYS = {
@@ -80,7 +98,65 @@ export function obtenerSesionActual(): PerfilUsuario | null {
 }
 
 export function guardarSesionActual(usuario: PerfilUsuario | null): void {
-  guardarLocal(STORAGE_KEYS.SESION, usuario);
+  if (usuario) {
+    guardarLocal(STORAGE_KEYS.SESION, usuario);
+  } else {
+    localStorage.removeItem(STORAGE_KEYS.SESION);
+    sessionStorage.removeItem(STORAGE_KEYS.SESION);
+  }
+}
+
+export function configurarRecordarSesion(recordar: boolean): void {
+  recordarSesion = recordar;
+}
+
+export async function cerrarSesionERP(): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado.');
+  }
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    throw new Error(`No se pudo cerrar la sesión: ${error.message}`);
+  }
+  guardarSesionActual(null);
+}
+
+export async function obtenerPerfilSesionERP(): Promise<PerfilUsuario | null> {
+  if (!supabase) return null;
+  const { data: sessionData } = await supabase.auth.getSession();
+  const session = sessionData.session;
+  const userId = session?.user.id;
+  if (!userId) return null;
+
+  const { data: perfil, error } = await supabase
+    .from('perfiles')
+    .select('*, usuario_roles!usuario_roles_usuario_id_fkey(roles(codigo))')
+    .eq('id', userId)
+    .single();
+  if (error || !perfil || !perfil.activo) return null;
+
+  const roles: RolCodigo[] = (perfil.usuario_roles || [])
+    .map((ur: { roles?: { codigo?: RolCodigo } }) => ur.roles?.codigo)
+    .filter(Boolean);
+  const usuarioAuth = session.user;
+  const nombreCompleto =
+    perfil.nombre_completo?.trim() ||
+    usuarioAuth.user_metadata?.full_name ||
+    usuarioAuth.user_metadata?.name ||
+    usuarioAuth.email?.split('@')[0] ||
+    'Usuario autenticado';
+  return {
+    id: perfil.id,
+    email: perfil.email,
+    nombre_completo: nombreCompleto,
+    dni: perfil.dni,
+    cargo: perfil.cargo,
+    telefono: perfil.telefono || '',
+    activo: perfil.activo,
+    roles: roles.length > 0 ? roles : ['operario'],
+    creado_en: perfil.creado_en,
+    actualizado_en: perfil.actualizado_en,
+  };
 }
 
 /**
@@ -88,14 +164,20 @@ export function guardarSesionActual(usuario: PerfilUsuario | null): void {
  */
 export async function iniciarSesionERP(
   email: string,
-  password: string
+  password: string,
+  recordar = true
 ): Promise<PerfilUsuario> {
   verificarConexionORechazar();
+  if (!supabase) {
+    throw new Error(
+      'La autenticación no está disponible porque Supabase no está configurado. Define las variables VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+  configurarRecordarSesion(recordar);
 
   const correoNormalizado = email.trim().toLowerCase();
 
-  // Si Supabase real está configurado, autentica contra Supabase Auth y consulta perfiles + roles
-  if (supabase) {
+  {
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
       email: correoNormalizado,
       password,
@@ -104,14 +186,22 @@ export async function iniciarSesionERP(
       throw new Error(`Error de autenticación Supabase: ${authError.message}`);
     }
     const userId = authData.user?.id;
+    if (!userId) {
+      throw new Error('Supabase autenticó la solicitud, pero no devolvió un usuario válido.');
+    }
     const { data: perfil, error: perfilError } = await supabase
       .from('perfiles')
-      .select('*, usuario_roles(roles(codigo))')
+      .select('*, usuario_roles!usuario_roles_usuario_id_fkey(roles(codigo))')
       .eq('id', userId)
       .single();
 
-    if (perfilError || !perfil) {
-      throw new Error('No se encontró el perfil del colaborador en la tabla perfiles.');
+    if (perfilError) {
+      throw new Error(`No se pudo consultar el perfil del colaborador: ${perfilError.message}`);
+    }
+    if (!perfil) {
+      throw new Error(
+        'La autenticación fue correcta, pero no existe un perfil en public.perfiles para este usuario.'
+      );
     }
 
     if (!perfil.activo) {
@@ -121,11 +211,17 @@ export async function iniciarSesionERP(
     const rolesExtraidos: RolCodigo[] = (perfil.usuario_roles || [])
       .map((ur: { roles?: { codigo?: RolCodigo } }) => ur.roles?.codigo)
       .filter(Boolean);
+    const nombreCompleto =
+      perfil.nombre_completo?.trim() ||
+      authData.user.user_metadata?.full_name ||
+      authData.user.user_metadata?.name ||
+      authData.user.email?.split('@')[0] ||
+      'Usuario autenticado';
 
     const usuarioAutenticado: PerfilUsuario = {
       id: perfil.id,
       email: perfil.email,
-      nombre_completo: perfil.nombre_completo,
+      nombre_completo: nombreCompleto,
       dni: perfil.dni,
       cargo: perfil.cargo,
       telefono: perfil.telefono || '',
@@ -138,24 +234,16 @@ export async function iniciarSesionERP(
     return usuarioAutenticado;
   }
 
-  // Modo local sincronizado con el modelo SQL y datos semilla del Molino Caral
-  const usuarios = leerLocal<PerfilUsuario[]>(STORAGE_KEYS.USUARIOS, USUARIOS_SEMILLA);
-  const encontrado = usuarios.find((u) => u.email.toLowerCase() === correoNormalizado);
+}
 
-  if (!encontrado) {
-    throw new Error(
-      'No existe ningún colaborador registrado con ese correo en Molino Caral.'
-    );
+export async function solicitarRecuperacionContrasena(email: string): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se puede solicitar la recuperación.');
   }
-
-  if (!encontrado.activo) {
-    throw new Error(
-      'Este colaborador se encuentra INACTIVO. Solo el Gerente General puede reactivar su acceso.'
-    );
-  }
-
-  guardarSesionActual(encontrado);
-  return encontrado;
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    redirectTo: `${window.location.origin}/`,
+  });
+  if (error) throw new Error(`No se pudo enviar el enlace de recuperación: ${error.message}`);
 }
 
 /**
@@ -165,7 +253,7 @@ export async function listarUsuariosERP(): Promise<PerfilUsuario[]> {
   if (supabase) {
     const { data, error } = await supabase
       .from('perfiles')
-      .select('*, usuario_roles(roles(codigo))')
+      .select('*, usuario_roles!usuario_roles_usuario_id_fkey(roles(codigo))')
       .order('creado_en', { ascending: true });
 
     if (error) throw new Error(error.message);
@@ -215,6 +303,46 @@ export async function guardarUsuarioYRolesRPC(
       p_roles_codigos: input.roles,
     });
     if (error) throw new Error(`Error en RPC rpc_actualizar_usuario_y_roles: ${error.message}`);
+
+    const usuariosActualizados = await listarUsuariosERP();
+    const actualizado = usuariosActualizados.find((usuario) => usuario.id === input.id);
+    if (!actualizado) {
+      throw new Error('El colaborador se actualizó, pero no se pudo recuperar el registro.');
+    }
+    return actualizado;
+  }
+
+  if (supabase && !input.id) {
+    const { data, error } = await supabase.functions.invoke('admin-create-user', {
+      body: {
+        email: input.email.trim().toLowerCase(),
+        password: input.password,
+        nombre_completo: input.nombre_completo.trim(),
+        dni: input.dni.trim(),
+        cargo: input.cargo.trim(),
+        telefono: input.telefono.trim(),
+        activo: input.activo,
+        roles: input.roles,
+      },
+    });
+    if (error) {
+      let detalle = error.message;
+      if ('context' in error && error.context instanceof Response) {
+        const respuesta = await error.context.json().catch(() => null);
+        if (respuesta?.error) detalle = respuesta.error;
+      }
+      throw new Error(`No se pudo registrar el colaborador: ${detalle}`);
+    }
+    if (!data?.usuario) {
+      throw new Error('El servidor no devolvió el colaborador registrado.');
+    }
+    return data.usuario as PerfilUsuario;
+  }
+
+  if (!input.id && !supabase) {
+    throw new Error(
+      'No se puede registrar un colaborador porque Supabase no está configurado. La cuenta debe crearse en Supabase Auth.'
+    );
   }
 
   const usuarios = leerLocal<PerfilUsuario[]>(STORAGE_KEYS.USUARIOS, USUARIOS_SEMILLA);

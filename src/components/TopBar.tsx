@@ -1,6 +1,5 @@
-// Barra superior mobile-first con contador de avisos (Regla 9) y navegación principal
 import React, { useState } from 'react';
-import { Bell, Database, LogOut, ShieldCheck, Check, WifiOff } from 'lucide-react';
+import { Bell, Check, LogOut, Menu, Moon, Sun } from 'lucide-react';
 import { AvisoSistema, PerfilUsuario } from '../types/erp';
 import { formatearFechaPeru } from '../utils/erpRules';
 
@@ -10,9 +9,11 @@ interface TopBarProps {
   onCambiarInterfaz: (codigo: string) => void;
   avisosUsuario: AvisoSistema[];
   onMarcarAvisoLeido: (id: string) => void;
-  onAbrirModalSQL: () => void;
-  simularFalloRed: boolean;
-  onToggleSimularFalloRed: () => void;
+  onCerrarSesion: () => Promise<void>;
+  temaOscuro: boolean;
+  onCambiarTema: () => void;
+  panelLateralAbierto: boolean;
+  onCambiarPanelLateral: () => void;
 }
 
 const ETIQUETAS_ROL: Record<string, string> = {
@@ -23,223 +24,202 @@ const ETIQUETAS_ROL: Record<string, string> = {
   gerente_finanzas: 'G. Finanzas',
 };
 
+const enlaces = [
+  { codigo: 'INICIO', etiqueta: 'Inicio' },
+  {
+    codigo: 'IF-02',
+    etiqueta: 'Usuarios y Roles',
+    rolesPermitidos: ['gerente_general'],
+  },
+  {
+    codigo: 'IF-03',
+    etiqueta: 'Bitácora',
+    rolesPermitidos: ['gerente_general'],
+  },
+  { codigo: 'CATALOGOS', etiqueta: 'Catálogos' },
+];
+
 export const TopBar: React.FC<TopBarProps> = ({
   usuarioActual,
   interfazActiva,
   onCambiarInterfaz,
   avisosUsuario,
   onMarcarAvisoLeido,
-  onAbrirModalSQL,
-  simularFalloRed,
-  onToggleSimularFalloRed,
+  onCerrarSesion,
+  temaOscuro,
+  onCambiarTema,
+  panelLateralAbierto,
+  onCambiarPanelLateral,
 }) => {
   const [avisosAbierto, setAvisosAbierto] = useState(false);
-  const noLeidos = avisosUsuario.filter((a) => !a.leido);
+  const noLeidos = avisosUsuario.filter((aviso) => !aviso.leido);
+  const roles = usuarioActual.roles.map((rol) => ETIQUETAS_ROL[rol] || rol).join(' + ');
+  const enlacesVisibles = enlaces.filter(
+    (enlace) =>
+      !enlace.rolesPermitidos ||
+      enlace.rolesPermitidos.some((rol) => usuarioActual.roles.includes(rol as PerfilUsuario['roles'][number]))
+  );
+  const iniciales = usuarioActual.nombre_completo
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((parte) => parte[0])
+    .join('')
+    .toUpperCase();
+
+  const navegar = (codigo: string) => {
+    onCambiarInterfaz(codigo);
+  };
 
   return (
-    <>
-      <header className="sticky top-0 z-30 bg-stone-900 text-stone-100 border-b border-stone-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-13 flex items-center justify-between gap-4">
-          {/* Zona 1: Marca en una línea */}
+    <header className="sticky top-0 z-30 border-b border-[#d7e2da] bg-[#fffdf7] text-[#26342c] shadow-sm">
+      <div className="mx-auto flex min-h-[88px] w-full max-w-[1650px] items-center gap-3 px-4 sm:px-8 lg:gap-6">
+        <button
+          type="button"
+          aria-label={panelLateralAbierto ? 'Ocultar panel lateral' : 'Mostrar panel lateral'}
+          aria-expanded={panelLateralAbierto}
+          onClick={onCambiarPanelLateral}
+          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#197348] hover:bg-[#eaf3ec]"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navegar('CATALOGOS')}
+          className="flex shrink-0 items-center gap-3"
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#f4b82e] text-sm font-extrabold text-[#26342c]">
+            MC
+          </span>
+          <span className="hidden whitespace-nowrap text-xl font-extrabold tracking-tight sm:inline">
+            Molino Caral ERP
+          </span>
+        </button>
+
+        <div className="relative ml-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => onCambiarInterfaz('IF-01')}
-            className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 min-h-[44px] flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-amber-500 cursor-pointer"
+            aria-label={temaOscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            onClick={onCambiarTema}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-[#26342c] hover:bg-[#eaf3ec]"
           >
-            <span>Molino Caral ERP</span>
+            {temaOscuro ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </button>
 
-          {/* Zona 2: Enlaces de navegación de Etapa 1 en escritorio */}
-          <nav
-            aria-label="Navegación principal Etapa 1"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-300"
-          >
-            <button
-              type="button"
-              onClick={() => onCambiarInterfaz('IF-01')}
-              className={`min-h-[44px] px-1 transition-colors whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
-                interfazActiva === 'IF-01'
-                  ? 'border-amber-500 text-white font-semibold'
-                  : 'border-transparent hover:text-white'
-              }`}
-            >
-              IF-01 Ingreso y Rol
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onCambiarInterfaz('IF-02')}
-              className={`min-h-[44px] px-1 transition-colors whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
-                interfazActiva === 'IF-02'
-                  ? 'border-amber-500 text-white font-semibold'
-                  : 'border-transparent hover:text-white'
-              }`}
-            >
-              IF-02 Usuarios y Roles
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onCambiarInterfaz('IF-03')}
-              className={`min-h-[44px] px-1 transition-colors whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
-                interfazActiva === 'IF-03'
-                  ? 'border-amber-500 text-white font-semibold'
-                  : 'border-transparent hover:text-white'
-              }`}
-            >
-              IF-03 Bitácora
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onCambiarInterfaz('MAPA-ROLES')}
-              className={`min-h-[44px] px-1 transition-colors whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
-                interfazActiva === 'MAPA-ROLES'
-                  ? 'border-amber-500 text-white font-semibold'
-                  : 'border-transparent hover:text-white'
-              }`}
-            >
-              Menú por Rol (34 IF)
-            </button>
-          </nav>
-
-          {/* Zona 3: Contador de Avisos en la barra superior (Regla 9) y SQL Supabase */}
-          <div className="flex items-center gap-2 shrink-0 relative">
-            <button
-              type="button"
-              aria-label={`Avisos del sistema (${noLeidos.length} sin leer)`}
-              onClick={() => setAvisosAbierto((prev) => !prev)}
-              className="min-h-[44px] min-w-[44px] px-3 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-100 flex items-center justify-center gap-1.5 transition-colors relative whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Bell className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="font-mono text-xs font-semibold tabular-nums">
-                {noLeidos.length}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#197348] bg-[#eaf3ec] text-sm font-bold text-[#197348]">
+              {iniciales}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="max-w-48 truncate text-sm font-bold" title={usuarioActual.nombre_completo}>
+                {usuarioActual.nombre_completo || usuarioActual.email}
+              </p>
+              <span className="inline-flex max-w-40 truncate rounded-full border border-[#8ac29a] bg-[#eaf3ec] px-2 py-0.5 text-[11px] font-semibold text-[#197348]">
+                {roles}
               </span>
-            </button>
+            </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={onAbrirModalSQL}
-              className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-stone-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          <button
+            type="button"
+            aria-label={`Avisos del sistema (${noLeidos.length} sin leer)`}
+            onClick={() => setAvisosAbierto((abierto) => !abierto)}
+            className="relative flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg bg-[#eaf3ec] px-2 text-[#197348] transition-colors hover:bg-[#d7e8dc]"
+          >
+            <Bell className="h-4 w-4 text-[#f4b82e]" />
+            <span className="font-mono text-xs font-semibold tabular-nums">{noLeidos.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void onCerrarSesion()}
+            className="hidden min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-[#197348] hover:bg-[#eaf3ec] sm:flex"
+          >
+            <LogOut className="h-4 w-4" />
+            <span className="hidden 2xl:inline">Cerrar sesión</span>
+          </button>
+
+          {avisosAbierto && (
+            <div
+              role="dialog"
+              aria-label="Bandeja de avisos del sistema"
+              className="absolute right-0 top-14 z-50 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[#c9ded0] bg-[#fffdf7] text-[#26342c] shadow-xl"
             >
-              <Database className="w-4 h-4 shrink-0" />
-              <span>SQL Supabase</span>
-            </button>
-
-            {/* Panel desplegable de Avisos (Regla 9) */}
-            {avisosAbierto && (
-              <div
-                role="dialog"
-                aria-label="Bandeja de avisos del sistema"
-                className="absolute right-0 top-13 w-80 sm:w-96 bg-white text-stone-900 rounded-xl shadow-xl border border-stone-200 z-50 overflow-hidden"
-              >
-                <div className="px-4 py-3 bg-stone-50 border-b border-stone-200 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-bold text-stone-900">
-                      Avisos Internos (Canal: app)
-                    </h3>
-                    <p className="text-xs text-stone-500">
-                      Filtrados para: {usuarioActual.roles.map((r) => ETIQUETAS_ROL[r]).join(' + ')}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setAvisosAbierto(false)}
-                    className="min-h-[36px] px-2 text-xs font-semibold text-stone-600 hover:text-stone-900"
-                  >
-                    Cerrar
-                  </button>
+              <div className="flex items-center justify-between border-b border-[#c9ded0] bg-[#eaf3ec] px-4 py-3">
+                <div>
+                  <h3 className="text-sm font-bold">Avisos Internos (Canal: app)</h3>
+                  <p className="text-xs text-[#496052]">Filtrados para: {roles}</p>
                 </div>
-
-                <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
-                  {avisosUsuario.length === 0 ? (
-                    <div className="p-6 text-center text-sm text-stone-500">
-                      No tienes avisos registrados para tus roles actuales.
-                    </div>
-                  ) : (
-                    avisosUsuario.map((aviso) => (
-                      <div
-                        key={aviso.id}
-                        className={`p-3.5 text-left transition-colors ${
-                          aviso.leido ? 'bg-white text-stone-500' : 'bg-amber-50/40 text-stone-900'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs text-stone-500 mb-1">
-                          <span className="font-mono font-medium text-amber-800">
-                            {aviso.tipo}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {formatearFechaPeru(aviso.fecha)}
-                          </span>
-                        </div>
-                        <p className="text-sm font-semibold text-stone-900 mb-1">
-                          {aviso.titulo}
-                        </p>
-                        <p className="text-xs text-stone-600 leading-relaxed mb-2">
-                          {aviso.mensaje}
-                        </p>
-                        {!aviso.leido ? (
-                          <button
-                            type="button"
-                            onClick={() => onMarcarAvisoLeido(aviso.id)}
-                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-stone-900 text-white text-xs font-medium hover:bg-stone-800 inline-flex items-center gap-1.5"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Marcar como leído</span>
-                          </button>
-                        ) : (
-                          <span className="text-xs text-stone-400">Leído</span>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setAvisosAbierto(false)}
+                  className="min-h-9 px-2 text-xs font-semibold text-[#496052] hover:text-[#197348]"
+                >
+                  Cerrar
+                </button>
               </div>
-            )}
-          </div>
-        </div>
-      </header>
 
-      {/* Sub-barra contextual de sesión (no fija en móvil para respetar el límite de 15% de altura sticky) */}
-      <div className="bg-stone-950 text-stone-300 border-b border-stone-800 px-4 sm:px-6 py-2 text-xs">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="font-medium text-white">
-              {usuarioActual.nombre_completo}
-            </span>
-            <span aria-hidden="true" className="text-stone-600">·</span>
-            <span className="text-stone-400">
-              Roles: {usuarioActual.roles.map((r) => ETIQUETAS_ROL[r] || r).join(' + ')}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-stone-400 font-mono text-[11px]">
-            <span className="hidden sm:inline">Chongoyape, Lambayeque · PEN (S/)</span>
-            <button
-              type="button"
-              onClick={onToggleSimularFalloRed}
-              className={`px-2 py-0.5 rounded font-sans text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer ${
-                simularFalloRed
-                  ? 'bg-red-700 text-white'
-                  : 'bg-stone-800 text-stone-300 hover:text-white'
-              }`}
-            >
-              <WifiOff className="w-3 h-3" />
-              <span>{simularFalloRed ? 'Simulando corte de red (Regla 17)' : 'Simular corte red (Regla 17)'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onCambiarInterfaz('IF-01')}
-              className="text-amber-400 hover:underline inline-flex items-center gap-1 font-sans cursor-pointer"
-            >
-              <LogOut className="w-3 h-3" />
-              <span>Cambiar rol</span>
-            </button>
-          </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-[#e3eee6]">
+                {avisosUsuario.length === 0 ? (
+                  <p className="p-6 text-center text-sm text-[#496052]">
+                    No tienes avisos registrados para tus roles actuales.
+                  </p>
+                ) : (
+                  avisosUsuario.map((aviso) => (
+                    <div key={aviso.id} className="p-3.5">
+                      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#496052]">
+                        <span className="font-mono font-medium text-[#9a6b00]">{aviso.tipo}</span>
+                        <span className="font-mono tabular-nums">{formatearFechaPeru(aviso.fecha)}</span>
+                      </div>
+                      <p className="mb-1 text-sm font-semibold">{aviso.titulo}</p>
+                      <p className="mb-2 text-xs leading-relaxed text-[#496052]">{aviso.mensaje}</p>
+                      {!aviso.leido ? (
+                        <button
+                          type="button"
+                          onClick={() => onMarcarAvisoLeido(aviso.id)}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#197348] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#145a38]"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Marcar como leído
+                        </button>
+                      ) : (
+                        <span className="text-xs text-[#496052]">Leído</span>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
-    </>
+      <aside
+        aria-label="Panel lateral de navegación"
+        className={`fixed left-0 top-[88px] z-20 h-[calc(100vh-88px)] w-64 border-r border-[#d7e2da] bg-[#fffdf7] px-4 py-6 shadow-lg transition-transform duration-200 ${
+          panelLateralAbierto ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-[#496052]">
+          Módulos del sistema
+        </p>
+        <nav aria-label="Navegación principal" className="space-y-1">
+          {enlacesVisibles.map((enlace) => (
+            <button
+              key={enlace.codigo}
+              type="button"
+              onClick={() => navegar(enlace.codigo)}
+              className={`flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm font-medium transition-colors ${
+                interfazActiva === enlace.codigo
+                  ? 'bg-[#eaf3ec] font-bold text-[#197348]'
+                  : 'text-[#496052] hover:bg-[#eaf3ec] hover:text-[#197348]'
+              }`}
+            >
+              {enlace.etiqueta}
+            </button>
+          ))}
+        </nav>
+      </aside>
+    </header>
   );
 };
