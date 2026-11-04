@@ -108,6 +108,54 @@
     font-family: var(--font-sans);
     background-color: #FFFDF7;
     color: #26342C;
+    overflow-x: hidden;
+  }
+
+  [data-theme='dark'] body,
+  [data-theme='dark'] #root {
+    background-color: #18251d;
+    color: #eaf3ec;
+  }
+
+  [data-theme='dark'] .bg-white,
+  [data-theme='dark'] .bg-\[\#FFFDF7\],
+  [data-theme='dark'] .bg-\[\#fffdf7\] {
+    background-color: #203328;
+  }
+
+  [data-theme='dark'] .text-\[\#26342c\] {
+    color: #eaf3ec;
+  }
+
+  [data-theme='dark'] .text-stone-900 {
+    color: #eaf3ec;
+  }
+
+  [data-theme='dark'] .text-stone-500,
+  [data-theme='dark'] .text-stone-600 {
+    color: #b9d8c2;
+  }
+
+  [data-theme='dark'] .border-stone-200,
+  [data-theme='dark'] .border-\[\#d7e2da\] {
+    border-color: #365843;
+  }
+
+  [data-theme='dark'] header,
+  [data-theme='dark'] aside,
+  [data-theme='dark'] footer,
+  [data-theme='dark'] main,
+  [data-theme='dark'] nav[aria-label='Navegación principal'] {
+    background-color: #203328;
+    color: #eaf3ec;
+  }
+
+  [data-theme='dark'] input,
+  [data-theme='dark'] select,
+  [data-theme='dark'] textarea {
+    background-color: #263d2e;
+    color: #eaf3ec;
+    border-color: #4b7457;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -119,4 +167,84 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Theme overrides must win over the component utility classes. */
+[data-theme='dark'] body,
+[data-theme='dark'] #root,
+[data-theme='dark'] main {
+  background-color: #18251d !important;
+  color: #eaf3ec !important;
+}
+
+[data-theme='dark'] header,
+[data-theme='dark'] footer,
+[data-theme='dark'] nav[aria-label='Navegación principal'],
+[data-theme='dark'] .bg-white,
+[data-theme='dark'] .bg-\[\#FFFDF7\],
+[data-theme='dark'] .bg-\[\#fffdf7\] {
+  background-color: #203328 !important;
+  color: #eaf3ec !important;
+}
+
+[data-theme='dark'] .bg-stone-50,
+[data-theme='dark'] .bg-stone-100,
+[data-theme='dark'] .bg-stone-50\/60,
+[data-theme='dark'] .bg-emerald-50,
+[data-theme='dark'] .bg-emerald-100 {
+  background-color: #294333 !important;
+  color: #eaf3ec !important;
+}
+
+[data-theme='dark'] .text-stone-900,
+[data-theme='dark'] .text-stone-800,
+[data-theme='dark'] .text-stone-700,
+[data-theme='dark'] .text-\[\#26342c\] {
+  color: #eaf3ec !important;
+}
+
+[data-theme='dark'] .text-stone-600,
+[data-theme='dark'] .text-stone-500,
+[data-theme='dark'] .text-stone-400 {
+  color: #b9d8c2 !important;
+}
+
+[data-theme='dark'] .border-stone-200,
+[data-theme='dark'] .border-stone-300,
+[data-theme='dark'] .border-\[\#d7e2da\],
+[data-theme='dark'] .border-\[\#c9ded0\] {
+  border-color: #4b7457 !important;
+}
+
+[data-theme='dark'] .text-emerald-700,
+[data-theme='dark'] .text-emerald-800,
+[data-theme='dark'] .text-emerald-900 {
+  color: #8ed3a2 !important;
+}
+
+[data-theme='dark'] .text-amber-900,
+[data-theme='dark'] .text-amber-800 {
+  color: #f4c95f !important;
+}
+
+[data-theme='dark'] button.text-\[\#26342c\],
+[data-theme='dark'] button.text-stone-900 {
+  color: #eaf3ec !important;
+}
+
+[data-theme='dark'] .inicio-bienvenida {
+  background: linear-gradient(110deg, #29352d 0%, #203328 52%, #244b34 100%) !important;
+  border-color: #4b7457 !important;
+}
+
+/* A selected light control must keep dark text in dark mode. */
+[data-theme='dark'] .bg-white.text-stone-900,
+[data-theme='dark'] .bg-white.text-stone-900:hover {
+  background-color: #fffdf7 !important;
+  color: #26342c !important;
+}
+
+/* Keep hovered table rows readable in dark mode. */
+[data-theme='dark'] tbody tr:hover {
+  background-color: #294333 !important;
 }

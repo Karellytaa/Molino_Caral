@@ -1,4 +1,3 @@
-// IF-03: Bitácora Automática de Auditoría (Exclusivo gerente_general, Regla 15: inmutable)
 import React, { useState } from 'react';
 import { Eye, Lock, Search, ShieldCheck, X } from 'lucide-react';
 import { EntradaBitacora, PerfilUsuario } from '../types/erp';
@@ -29,7 +28,6 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
 
   const tieneAccesoRLS = tienePermisoPorRoles(usuarioActual.roles, ['gerente_general']);
 
-  // Regla 2 y Regla 15: Bloqueo RLS para cualquier rol distinto de gerente_general
   if (!tieneAccesoRLS) {
     return (
       <div className="bg-white border border-red-200 rounded-2xl p-6 sm:p-8 max-w-2xl mx-auto my-6 space-y-4">
@@ -38,20 +36,14 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
             <Lock className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs font-mono text-red-700 font-semibold">
-              IF-03 · POLÍTICA RLS: pol_bitacora_select_gg
-            </div>
             <h1 className="text-xl font-bold text-stone-900">
-              Bitácora Reservada para Gerencia General
+              Acceso restringido
             </h1>
           </div>
         </div>
 
         <p className="text-sm text-stone-600 leading-relaxed">
-          El usuario actual (<strong>{usuarioActual.nombre_completo}</strong>) no posee el rol{' '}
-          <span className="font-mono">gerente_general</span>. La tabla{' '}
-          <span className="font-mono">public.bitacora</span> tiene Row Level Security activa y solo
-          permite lectura a Gerencia General.
+          Esta sección está disponible únicamente para usuarios con permisos de auditoría.
         </p>
 
         <button
@@ -59,7 +51,7 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
           onClick={onCambiarAGerenteGeneral}
           className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-semibold transition-colors cursor-pointer"
         >
-          Cambiar sesión a Carlos Mendoza (Gerente General)
+          Volver al inicio
         </button>
       </div>
     );
@@ -88,30 +80,21 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
       <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500 mb-1">
-              <span className="font-mono font-semibold text-amber-800">IF-03</span>
-              <span aria-hidden="true">·</span>
-              <span>Exclusivo Gerente General</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono">Trigger: fn_registrar_bitacora()</span>
-            </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-stone-900">
-              Bitácora Automática de Auditoría
+              Historial de actividades
             </h1>
             <p className="text-sm text-stone-600 mt-1 max-w-2xl">
-              Regla 15: Registro inmutable generado por trigger en base de datos con usuario,
-              acción, tabla, registro, fecha (America/Lima) y comparativa de valor anterior y
-              nuevo. Nadie puede editar ni eliminar filas de esta tabla.
+              Consulta las actividades registradas en el sistema y revisa los cambios realizados.
             </p>
           </div>
 
           <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-700 shrink-0">
             <div className="flex items-center gap-1.5 font-semibold text-stone-900">
               <ShieldCheck className="w-4 h-4 text-emerald-700" />
-              <span>Protección SQL Activa</span>
+              <span>Registro protegido</span>
             </div>
             <div className="font-mono text-[11px] text-stone-500 mt-0.5">
-              trg_proteger_bitacora (BEFORE UPDATE OR DELETE)
+              Solo lectura
             </div>
           </div>
         </div>
