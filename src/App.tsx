@@ -9,6 +9,7 @@ import { Catalogos } from './components/Catalogos';
 import { Acopio } from './components/Acopio';
 import { Produccion } from './components/Produccion';
 import { Inventario } from './components/Inventario';
+import { Comercializacion } from './components/Comercializacion';
 import { InicioERP } from './components/InicioERP';
 import { EncabezadoPagina } from './components/EncabezadoPagina';
 import { IF01Ingreso } from './components/IF01Ingreso';
@@ -215,8 +216,9 @@ export default function App() {
         {interfazActiva === 'ACOPIO' && <Acopio usuarioActual={usuarioActual} />}
         {interfazActiva === 'PRODUCCION' && <Produccion usuarioActual={usuarioActual} />}
         {interfazActiva === 'INVENTARIO' && <Inventario usuarioActual={usuarioActual} />}
+        {interfazActiva === 'COMERCIALIZACION' && <Comercializacion usuarioActual={usuarioActual} />}
 
-        {!['INICIO', 'IF-02', 'IF-03', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO'].includes(interfazActiva) && (
+        {!['INICIO', 'IF-02', 'IF-03', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'COMERCIALIZACION'].includes(interfazActiva) && (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <h2 className="text-xl font-bold text-stone-900">Módulo en preparación</h2>
             <p className="mt-2 text-sm text-stone-600">
