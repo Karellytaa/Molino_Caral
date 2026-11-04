@@ -19,7 +19,7 @@ const paginas: Record<string, { titulo: string; descripcion: string }> = {
       'Administra la información base de agricultores, clientes, productos y otros registros del molino.',
   },
   ACOPIO: { titulo: 'Acopio', descripcion: 'Gestiona la recepción y los lotes de arroz cáscara.' },
-  PRODUCCION: { titulo: 'Producción', descripcion: 'Consulta los procesos y resultados de producción.' },
+  PRODUCCION: { titulo: 'Gestión de producción', descripcion: 'Gestiona lotes, procesamiento, salidas y rendimiento del molino.' },
   INVENTARIO: { titulo: 'Inventario', descripcion: 'Controla existencias, movimientos y ubicaciones.' },
   COMERCIALIZACION: { titulo: 'Comercialización', descripcion: 'Gestiona pedidos, ventas y atención comercial.' },
   FINANZAS_COBRANZA: { titulo: 'Finanzas y Cobranza', descripcion: 'Consulta cartera, cobros y saldos pendientes.' },

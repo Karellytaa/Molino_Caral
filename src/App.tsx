@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { Catalogos } from './components/Catalogos';
 import { Acopio } from './components/Acopio';
+import { Produccion } from './components/Produccion';
 import { InicioERP } from './components/InicioERP';
 import { EncabezadoPagina } from './components/EncabezadoPagina';
 import { IF01Ingreso } from './components/IF01Ingreso';
@@ -211,8 +212,9 @@ export default function App() {
 
         {interfazActiva === 'CATALOGOS' && <Catalogos usuarioActual={usuarioActual} />}
         {interfazActiva === 'ACOPIO' && <Acopio usuarioActual={usuarioActual} />}
+        {interfazActiva === 'PRODUCCION' && <Produccion usuarioActual={usuarioActual} />}
 
-        {!['INICIO', 'IF-02', 'IF-03', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO'].includes(interfazActiva) && (
+        {!['INICIO', 'IF-02', 'IF-03', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION'].includes(interfazActiva) && (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <h2 className="text-xl font-bold text-stone-900">Módulo en preparación</h2>
             <p className="mt-2 text-sm text-stone-600">
