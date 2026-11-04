@@ -271,6 +271,13 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
           </button>
         </div>
 
+        {catalogoActivo !== 'variedades' && (
+          <div className="mt-4 rounded-xl border border-[#c9ded0] bg-[#eaf3ec] p-3 text-xs text-[#496052]">
+            Este catálogo está disponible en modo consulta porque las políticas actuales de Supabase
+            no habilitan escritura para este registro.
+          </div>
+        )}
+
         <div className="mt-5 flex gap-2 overflow-x-auto pb-1">
           {CONFIGURACIONES.map((item) => (
             <button
@@ -279,7 +286,7 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
               onClick={() => setCatalogoActivo(item.codigo)}
               className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
                 catalogoActivo === item.codigo
-                  ? 'bg-amber-400 text-stone-950'
+                  ? 'selected-control bg-amber-400 text-stone-950'
                   : 'bg-stone-50 text-stone-600 hover:bg-stone-100'
               }`}
             >
