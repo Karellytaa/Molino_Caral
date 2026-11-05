@@ -46,6 +46,13 @@ export interface TicketDespacho {
   fecha_salida: string | null;
   operario_nombre: string;
   creado_en: string;
+  asignaciones: TicketAsignacion[];
+}
+
+export interface TicketAsignacion {
+  lote_id: string;
+  estiba_id: string;
+  kg: number;
 }
 
 export interface OpcionSubproducto {
@@ -62,6 +69,7 @@ export interface TicketInput {
   kg: number;
   importe: number;
   operario_id: string;
+  asignaciones: TicketAsignacion[];
 }
 
 function exigirSupabase(): NonNullable<typeof supabase> {
@@ -74,7 +82,30 @@ function numero(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export async function listarSubproductos(): Promise<{
+interface TicketRow {
+  id: string;
+  numero_ticket: string;
+  producto_id: string;
+  estiba_id: string;
+  comprador_nombre: string;
+  kg: number;
+  importe?: number;
+  pagado: boolean;
+  recibo_numero?: string | null;
+  fecha_cobro?: string | null;
+  salida_validada: boolean;
+  fecha_salida?: string | null;
+  operario_id: string | null;
+  creado_en: string;
+  productos?: { codigo?: string; nombre?: string } | null;
+  estibas?: { codigo?: string } | null;
+  producto_codigo?: string;
+  producto_nombre?: string;
+  estiba_codigo?: string;
+  operario_nombre?: string;
+}
+
+export async function listarSubproductos(usuario?: PerfilUsuario): Promise<{
   produccion: SubproductoProduccion[];
   stock: StockSubproducto[];
   tickets: TicketDespacho[];
@@ -82,7 +113,7 @@ export async function listarSubproductos(): Promise<{
   estibas: OpcionSubproducto[];
 }> {
   const cliente = exigirSupabase();
-  const [produccionResult, stockResult, ticketsResult, productosResult, estibasResult] = await Promise.all([
+  const [produccionResult, stockResult, ticketsResult, asignacionesResult, productosResult, estibasResult] = await Promise.all([
     cliente
       .from('salidas_produccion')
       .select(
@@ -100,19 +131,32 @@ export async function listarSubproductos(): Promise<{
       .gt('kg_disponible', 0)
       .order('producto_nombre'),
     cliente
-      .from('tickets_subproducto')
+      .from(usuario?.roles.includes('gerente_finanzas') || usuario?.roles.includes('gerente_general')
+        ? 'tickets_subproducto'
+        : 'tickets_subproductos_operacion')
       .select(
-        'id, numero_ticket, producto_id, estiba_id, comprador_nombre, kg, importe, pagado, recibo_numero, fecha_cobro, salida_validada, fecha_salida, operario_id, creado_en, productos(codigo, nombre), estibas(codigo), perfiles!tickets_subproducto_operario_id_fkey(nombre_completo)'
+        usuario?.roles.includes('gerente_finanzas') || usuario?.roles.includes('gerente_general')
+          ? 'id, numero_ticket, producto_id, estiba_id, comprador_nombre, kg, importe, pagado, recibo_numero, fecha_cobro, salida_validada, fecha_salida, operario_id, creado_en, productos(codigo, nombre), estibas(codigo)'
+          : 'id, numero_ticket, producto_id, estiba_id, comprador_nombre, kg, pagado, salida_validada, fecha_salida, operario_id, creado_en, producto_codigo, producto_nombre, estiba_codigo, operario_nombre'
       )
       .order('creado_en', { ascending: false })
       .limit(300),
+    cliente
+      .from('ticket_subproducto_lotes_operacion')
+      .select('ticket_id, lote_id, estiba_id, kg'),
     cliente.from('productos').select('id, codigo, nombre, categoria').eq('activo', true).eq('categoria', 'SUBPRODUCTO').order('nombre'),
     cliente.from('estibas').select('id, codigo, ubicacion').eq('activo', true).order('codigo'),
   ]);
 
-  const error = [produccionResult, stockResult, ticketsResult, productosResult, estibasResult]
+  const ticketResultTyped = ticketsResult as unknown as {
+    data: TicketRow[] | null;
+    error: { message: string } | null;
+  };
+  const error = [produccionResult, stockResult, asignacionesResult, productosResult, estibasResult]
     .find((result) => result.error)?.error;
-  if (error) throw new Error(`No se pudo cargar Subproductos y Despachos: ${error.message}`);
+  if (error || ticketResultTyped.error) {
+    throw new Error(`No se pudo cargar Subproductos y Despachos: ${(error || ticketResultTyped.error)!.message}`);
+  }
 
   const produccion = (produccionResult.data || []).map((item) => {
     const producto = item.productos as { codigo?: string; nombre?: string } | null;
@@ -134,28 +178,35 @@ export async function listarSubproductos(): Promise<{
     };
   });
 
-  const tickets = (ticketsResult.data || []).map((item) => {
-    const producto = item.productos as { codigo?: string; nombre?: string } | null;
-    const estiba = item.estibas as { codigo?: string } | null;
-    const perfil = item.perfiles as { nombre_completo?: string } | null;
+  const asignacionesPorTicket = new Map<string, TicketAsignacion[]>();
+  for (const item of asignacionesResult.data || []) {
+    const actuales = asignacionesPorTicket.get(item.ticket_id) || [];
+    actuales.push({ lote_id: item.lote_id, estiba_id: item.estiba_id, kg: numero(item.kg) });
+    asignacionesPorTicket.set(item.ticket_id, actuales);
+  }
+
+  const tickets = (ticketResultTyped.data || []).map((item) => {
+    const producto = item.productos;
+    const estiba = item.estibas;
     return {
       id: item.id,
       numero_ticket: item.numero_ticket,
       producto_id: item.producto_id,
-      producto_codigo: producto?.codigo || '',
-      producto_nombre: producto?.nombre || 'Producto',
+      producto_codigo: producto?.codigo || item.producto_codigo || '',
+      producto_nombre: producto?.nombre || item.producto_nombre || 'Producto',
       estiba_id: item.estiba_id,
-      estiba_codigo: estiba?.codigo || 'Estiba',
+      estiba_codigo: estiba?.codigo || item.estiba_codigo || 'Estiba',
       comprador_nombre: item.comprador_nombre,
       kg: numero(item.kg),
       importe: numero(item.importe),
       pagado: Boolean(item.pagado),
-      recibo_numero: item.recibo_numero,
-      fecha_cobro: item.fecha_cobro,
+      recibo_numero: item.recibo_numero || null,
+      fecha_cobro: item.fecha_cobro ?? null,
       salida_validada: Boolean(item.salida_validada),
-      fecha_salida: item.fecha_salida,
-      operario_nombre: perfil?.nombre_completo || 'Operario',
+      fecha_salida: item.fecha_salida ?? null,
+      operario_nombre: item.operario_nombre || 'Operario',
       creado_en: item.creado_en,
+      asignaciones: asignacionesPorTicket.get(item.id) || [],
     };
   });
 
@@ -185,15 +236,27 @@ export async function registrarTicket(
   usuario: PerfilUsuario
 ): Promise<void> {
   const cliente = exigirSupabase();
-  const { error } = await cliente.from('tickets_subproducto').insert({
-    ...input,
-    numero_ticket: input.numero_ticket.trim().toUpperCase(),
-    comprador_nombre: input.comprador_nombre.trim(),
-    operario_id: usuario.id,
-    pagado: false,
-    salida_validada: false,
+  const { error } = await cliente.rpc('rpc_registrar_ticket_subproducto', {
+    p_ticket: {
+      numero_ticket: input.numero_ticket.trim().toUpperCase(),
+      producto_id: input.producto_id,
+      estiba_id: input.estiba_id,
+      comprador_nombre: input.comprador_nombre.trim(),
+      kg: input.kg,
+      importe: input.importe,
+    },
+    p_asignaciones: input.asignaciones,
   });
   if (error) throw new Error(`No se pudo registrar el ticket: ${error.message}`);
+}
+
+export async function registrarCobroTicket(ticketId: string, reciboNumero: string): Promise<void> {
+  const cliente = exigirSupabase();
+  const { error } = await cliente.rpc('rpc_registrar_cobro_ticket', {
+    p_ticket_id: ticketId,
+    p_recibo_numero: reciboNumero.trim(),
+  });
+  if (error) throw new Error(`No se pudo cobrar el ticket: ${error.message}`);
 }
 
 export async function validarTicket(ticketId: string): Promise<void> {

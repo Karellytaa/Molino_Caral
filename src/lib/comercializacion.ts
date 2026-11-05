@@ -188,38 +188,25 @@ export async function listarComercializacion(): Promise<{
 
 export async function registrarPedido(input: PedidoInput): Promise<void> {
   const cliente = exigirSupabase();
-  const subtotal = Number((input.item.kg * input.item.precio_venta).toFixed(2));
-  const { data: pedido, error: pedidoError } = await cliente
-    .from('pedidos')
-    .insert({
+  const { error } = await cliente.rpc('rpc_registrar_pedido', {
+    p_pedido: {
       numero_pedido: input.numero_pedido.trim().toUpperCase(),
       cliente_id: input.cliente_id,
-      total_soles: subtotal,
-      estado: 'REGISTRADO',
       vendedor_id: input.vendedor_id,
       observaciones: input.observaciones,
-    })
-    .select('id')
-    .single();
-  if (pedidoError || !pedido) {
-    throw new Error(`No se pudo registrar el pedido: ${pedidoError?.message || 'respuesta vacía'}`);
-  }
-
-  const { error: itemError } = await cliente.from('pedido_items').insert({
-    pedido_id: pedido.id,
-    producto_id: input.item.producto_id,
-    presentacion_id: input.item.presentacion_id,
-    lote_produccion_id: input.item.lote_produccion_id,
-    estiba_id: input.item.estiba_id,
-    calibracion: input.item.calibracion.trim(),
-    sacos: input.item.sacos,
-    kg: input.item.kg,
-    precio_venta: input.item.precio_venta,
-    subtotal,
+    },
+    p_items: [{
+      producto_id: input.item.producto_id,
+      presentacion_id: input.item.presentacion_id,
+      lote_produccion_id: input.item.lote_produccion_id,
+      estiba_id: input.item.estiba_id,
+      calibracion: input.item.calibracion.trim(),
+      sacos: input.item.sacos,
+      kg: input.item.kg,
+      precio_venta: input.item.precio_venta,
+    }],
   });
-  if (itemError) {
-    throw new Error(`El pedido se creó, pero no se pudo registrar su detalle: ${itemError.message}`);
-  }
+  if (error) throw new Error(`No se pudo registrar el pedido: ${error.message}`);
 }
 
 export async function actualizarEstadoPedido(
@@ -227,7 +214,10 @@ export async function actualizarEstadoPedido(
   estado: EstadoPedido
 ): Promise<void> {
   const cliente = exigirSupabase();
-  const { error } = await cliente.from('pedidos').update({ estado }).eq('id', pedidoId);
+  const { error } = await cliente.rpc('rpc_actualizar_estado_pedido', {
+    p_pedido_id: pedidoId,
+    p_estado: estado,
+  });
   if (error) throw new Error(`No se pudo actualizar el estado del pedido: ${error.message}`);
 }
 

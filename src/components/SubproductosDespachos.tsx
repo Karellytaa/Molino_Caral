@@ -4,6 +4,7 @@ import {
   listarSubproductos,
   OpcionSubproducto,
   registrarTicket,
+  registrarCobroTicket,
   StockSubproducto,
   SubproductoProduccion,
   TicketDespacho,
@@ -20,6 +21,7 @@ interface FormularioTicket {
   numero_ticket: string;
   producto_id: string;
   estiba_id: string;
+  lote_id: string;
   comprador_nombre: string;
   kg: string;
   importe: string;
@@ -29,6 +31,7 @@ const inicial: FormularioTicket = {
   numero_ticket: '',
   producto_id: '',
   estiba_id: '',
+  lote_id: '',
   comprador_nombre: 'Venta Directa Planta',
   kg: '',
   importe: '',
@@ -64,18 +67,20 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
   const [soloDisponibles, setSoloDisponibles] = useState(false);
   const [modal, setModal] = useState(false);
   const [formulario, setFormulario] = useState<FormularioTicket>(inicial);
+  const [asignaciones, setAsignaciones] = useState<Record<string, string>>({});
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const puedeRegistrar = tienePermisoPorRoles(usuarioActual.roles, ['operario']);
   const puedeValidar = tienePermisoPorRoles(usuarioActual.roles, ['operario']);
+  const puedeCobrar = tienePermisoPorRoles(usuarioActual.roles, ['gerente_finanzas']);
 
   const cargar = async () => {
     setCargando(true);
     setError(null);
     try {
-      const datos = await listarSubproductos();
+      const datos = await listarSubproductos(usuarioActual);
       setProduccion(datos.produccion);
       setStock(datos.stock);
       setTickets(datos.tickets);
@@ -120,6 +125,9 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
         sacos_disponible: total.sacos_disponible + item.sacos_disponible,
       };
     }, undefined);
+  const stockParaAsignar = stock.filter((item) =>
+    item.producto_id === formulario.producto_id && item.estiba_id === formulario.estiba_id && item.lote_id
+  );
   const stockPorProducto = stock.filter((item) => item.producto_id === formulario.producto_id);
   const totalDisponible = stock.reduce((total, item) => total + item.kg_disponible, 0);
   const pendientesValidacion = tickets.filter((item) => item.pagado && !item.salida_validada).length;
@@ -134,6 +142,17 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
       setError(errorValidacion);
       return;
     }
+    const asignacionesTicket = stockParaAsignar
+      .map((item) => ({
+        lote_id: item.lote_id!,
+        estiba_id: item.estiba_id,
+        kg: numero(asignaciones[item.lote_id!]),
+      }))
+      .filter((item) => item.kg > 0);
+    if (asignacionesTicket.length === 0 || Math.abs(asignacionesTicket.reduce((total, item) => total + item.kg, 0) - numero(formulario.kg)) > 0.001) {
+      setError('Distribuye exactamente los kg del ticket entre uno o más lotes de origen.');
+      return;
+    }
     setGuardando(true);
     setError(null);
     try {
@@ -145,9 +164,11 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
         kg: numero(formulario.kg),
         importe: numero(formulario.importe),
         operario_id: usuarioActual.id,
+        asignaciones: asignacionesTicket,
       }, usuarioActual);
       setModal(false);
       setFormulario(inicial);
+      setAsignaciones({});
       setMensaje('Ticket registrado. Queda pendiente de pago y validación.');
       await cargar();
     } catch (err) {
@@ -169,12 +190,25 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
     }
   };
 
+  const cobrarTicket = async (ticket: TicketDespacho) => {
+    const recibo = window.prompt(`Recibo para el ticket ${ticket.numero_ticket}:`);
+    if (!recibo?.trim()) return;
+    setError(null);
+    try {
+      await registrarCobroTicket(ticket.id, recibo);
+      setMensaje('Ticket cobrado correctamente.');
+      await cargar();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cobrar el ticket.');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div><div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#eaf3ec] text-[#197348]"><Truck className="h-5 w-5" /></div><h2 className="text-xl font-bold text-stone-900">Gestión de subproductos y despachos</h2><p className="mt-1 text-sm text-stone-600">Consulta subproductos generados en producción y controla sus salidas mediante tickets.</p></div>
-          {puedeRegistrar && <button type="button" onClick={() => { setError(null); setModal(true); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800"><Plus className="h-4 w-4" />Nuevo ticket</button>}
+          {puedeRegistrar && <button type="button" onClick={() => { setError(null); setAsignaciones({}); setModal(true); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800"><Plus className="h-4 w-4" />Nuevo ticket</button>}
         </div>
         <div className="mt-5 flex flex-col gap-3 lg:flex-row"><div className="relative max-w-lg flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" /><input value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Buscar subproducto, lote, estiba o ticket..." className="min-h-11 w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-10 pr-3 text-sm text-stone-900 focus:border-amber-700 focus:bg-white focus:outline-none" /></div><label className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300 px-3 text-sm text-stone-700"><input type="checkbox" checked={soloDisponibles} onChange={(event) => setSoloDisponibles(event.target.checked)} />Solo con disponibilidad</label></div>
       </section>
@@ -183,8 +217,8 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
       <section className="grid gap-4 sm:grid-cols-3"><Metric label="Subproductos disponibles" value={`${totalDisponible.toLocaleString('es-PE')} kg`} icon={<Package className="h-5 w-5" />} /><Metric label="Registros de producción" value={produccion.length.toLocaleString('es-PE')} icon={<ClipboardList className="h-5 w-5" />} /><Metric label="Tickets pendientes de validar" value={pendientesValidacion.toLocaleString('es-PE')} icon={<Truck className="h-5 w-5" />} /></section>
       <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><Header titulo="Inventario de subproductos" subtitulo={`${stockFiltrado.length} ubicaciones visibles`} onRefresh={() => void cargar()} cargando={cargando} />{cargando ? <Empty text="Cargando inventario real..." /> : stockFiltrado.length === 0 ? <Empty text="No hay existencias disponibles." /> : <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Subproducto</th><th className="px-4 py-3">Lote origen</th><th className="px-4 py-3">Ubicación</th><th className="px-4 py-3">Disponible</th></tr></thead><tbody className="divide-y divide-stone-200">{stockFiltrado.map((item) => <tr key={`${item.producto_id}-${item.lote_id || 'sin-lote'}-${item.estiba_id}`}><td className="px-4 py-3.5"><p className="font-semibold text-stone-900">{item.producto_nombre}</p><p className="text-xs text-stone-500">{item.producto_codigo}</p></td><td className="px-4 py-3.5 font-mono text-xs text-stone-700">{item.lote_id ? item.lote_id.slice(0, 8) : 'Sin lote'}</td><td className="px-4 py-3.5 text-stone-700">{item.estiba_codigo}<span className="block text-xs text-stone-500">{item.estiba_ubicacion}</span></td><td className="px-4 py-3.5 font-semibold text-[#197348]">{item.kg_disponible.toLocaleString('es-PE')} kg<span className="block text-xs font-normal text-stone-500">{item.sacos_disponible.toLocaleString('es-PE')} sacos</span></td></tr>)}</tbody></table></div>}</section>
       <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><Header titulo="Subproductos de producción" subtitulo={`${produccionFiltrada.length} salidas aprobadas`} onRefresh={() => void cargar()} cargando={cargando} />{cargando ? <Empty text="Cargando producción..." /> : produccionFiltrada.length === 0 ? <Empty text="No hay subproductos de producción registrados." /> : <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Producto</th><th className="px-4 py-3">Lote de producción</th><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Cantidad</th><th className="px-4 py-3">Estiba</th></tr></thead><tbody className="divide-y divide-stone-200">{produccionFiltrada.map((item) => <tr key={item.id}><td className="px-4 py-3.5"><p className="font-semibold text-stone-900">{item.producto_nombre}</p><p className="text-xs text-stone-500">{item.producto_codigo}</p></td><td className="px-4 py-3.5 font-mono text-xs text-stone-700">{item.codigo_lote}</td><td className="px-4 py-3.5 text-stone-700">{item.fecha}</td><td className="px-4 py-3.5 text-stone-700">{item.kg.toLocaleString('es-PE')} kg<span className="block text-xs text-stone-500">{item.sacos.toLocaleString('es-PE')} sacos</span></td><td className="px-4 py-3.5 text-stone-700">{item.estiba_codigo}</td></tr>)}</tbody></table></div>}</section>
-      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><Header titulo="Tickets e historial de despachos" subtitulo={`${ticketsFiltrados.length} tickets visibles`} onRefresh={() => void cargar()} cargando={cargando} />{cargando ? <Empty text="Cargando tickets..." /> : ticketsFiltrados.length === 0 ? <Empty text="No hay tickets registrados." /> : <div className="overflow-x-auto"><table className="w-full min-w-[1100px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Ticket</th><th className="px-4 py-3">Producto</th><th className="px-4 py-3">Comprador</th><th className="px-4 py-3">Cantidad</th><th className="px-4 py-3">Pago</th><th className="px-4 py-3">Salida</th><th className="px-4 py-3">Acción</th></tr></thead><tbody className="divide-y divide-stone-200">{ticketsFiltrados.map((item) => <tr key={item.id}><td className="px-4 py-3.5"><p className="font-mono text-xs font-semibold text-stone-900">{item.numero_ticket}</p><p className="text-xs text-stone-500">{formatearFechaPeru(item.creado_en)}</p></td><td className="px-4 py-3.5 text-stone-700">{item.producto_nombre}<span className="block text-xs text-stone-500">{item.estiba_codigo}</span></td><td className="px-4 py-3.5 text-stone-700">{item.comprador_nombre}</td><td className="px-4 py-3.5 font-semibold text-stone-800">{item.kg.toLocaleString('es-PE')} kg</td><td className="px-4 py-3.5">{item.pagado ? <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">Pagado</span> : <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Pendiente</span>}</td><td className="px-4 py-3.5">{item.salida_validada ? <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">Validada</span> : <span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700">Pendiente</span>}</td><td className="px-4 py-3.5">{puedeValidar && item.pagado && !item.salida_validada && <button type="button" onClick={() => void validarSalida(item)} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Validar salida</button>}</td></tr>)}</tbody></table></div>}</section>
-      {modal && <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"><form onSubmit={guardar} className="max-h-[94vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"><div className="flex items-center justify-between border-b border-stone-200 pb-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Nuevo ticket</p><h2 className="text-lg font-bold text-stone-900">Registrar salida de subproducto</h2></div><button type="button" onClick={() => setModal(false)} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"><X className="h-5 w-5" /></button></div>{error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}<p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">El ticket se registra pendiente de pago. La validación en garita solo está disponible después del pago y debe realizarla un operario distinto al cajero.</p><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-stone-700">Número de ticket<input required value={formulario.numero_ticket} onChange={(e) => actualizar({ numero_ticket: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Comprador o destinatario<input required value={formulario.comprador_nombre} onChange={(e) => actualizar({ comprador_nombre: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Subproducto<select required value={formulario.producto_id} onChange={(e) => actualizar({ producto_id: e.target.value, estiba_id: '' })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona un subproducto</option>{productos.map((item) => <option key={item.id} value={item.id}>{item.codigo} · {item.nombre}</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Ubicación de salida<select required value={formulario.estiba_id} onChange={(e) => actualizar({ estiba_id: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona una estiba</option>{stockPorProducto.map((item) => <option key={item.estiba_id} value={item.estiba_id}>{item.estiba_codigo} · {item.kg_disponible.toLocaleString('es-PE')} kg disponibles</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Cantidad (kg)<input required type="number" min="0.01" step="0.01" max={stockSeleccionado?.kg_disponible} value={formulario.kg} onChange={(e) => actualizar({ kg: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Importe total<input required type="number" min="0.01" step="0.01" value={formulario.importe} onChange={(e) => actualizar({ importe: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label></div><div className="flex justify-end gap-2 border-t border-stone-200 pt-4"><button type="button" onClick={() => setModal(false)} className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700">Cancelar</button><button type="submit" disabled={guardando} className="min-h-11 rounded-xl bg-amber-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? 'Guardando...' : 'Registrar ticket'}</button></div></form></div>}
+      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><Header titulo="Tickets e historial de despachos" subtitulo={`${ticketsFiltrados.length} tickets visibles`} onRefresh={() => void cargar()} cargando={cargando} />{cargando ? <Empty text="Cargando tickets..." /> : ticketsFiltrados.length === 0 ? <Empty text="No hay tickets registrados." /> : <div className="overflow-x-auto"><table className="w-full min-w-[1100px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Ticket</th><th className="px-4 py-3">Producto</th><th className="px-4 py-3">Comprador</th><th className="px-4 py-3">Cantidad</th><th className="px-4 py-3">Pago</th><th className="px-4 py-3">Salida</th><th className="px-4 py-3">Acción</th></tr></thead><tbody className="divide-y divide-stone-200">{ticketsFiltrados.map((item) => <tr key={item.id}><td className="px-4 py-3.5"><p className="font-mono text-xs font-semibold text-stone-900">{item.numero_ticket}</p><p className="text-xs text-stone-500">{formatearFechaPeru(item.creado_en)}</p></td><td className="px-4 py-3.5 text-stone-700">{item.producto_nombre}<span className="block text-xs text-stone-500">{item.estiba_codigo}</span></td><td className="px-4 py-3.5 text-stone-700">{item.comprador_nombre}</td><td className="px-4 py-3.5 font-semibold text-stone-800">{item.kg.toLocaleString('es-PE')} kg</td><td className="px-4 py-3.5">{item.pagado ? <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">Pagado</span> : <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Pendiente</span>}</td><td className="px-4 py-3.5">{item.salida_validada ? <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">Validada</span> : <span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700">Pendiente</span>}</td>      <td className="px-4 py-3.5"><div className="flex flex-wrap gap-2">{puedeCobrar && !item.pagado && !item.salida_validada && <button type="button" onClick={() => void cobrarTicket(item)} className="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">Cobrar</button>}{puedeValidar && item.pagado && !item.salida_validada && <button type="button" onClick={() => void validarSalida(item)} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Validar salida</button>}</div></td></tr>)}</tbody></table></div>}</section>
+      {modal && <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"><form onSubmit={guardar} className="max-h-[94vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"><div className="flex items-center justify-between border-b border-stone-200 pb-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Nuevo ticket</p><h2 className="text-lg font-bold text-stone-900">Registrar salida de subproducto</h2></div><button type="button" onClick={() => setModal(false)} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"><X className="h-5 w-5" /></button></div>{error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}<p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">El ticket se registra pendiente de pago. La validación en garita solo está disponible después del pago y debe realizarla un operario distinto al cajero.</p><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-stone-700">Número de ticket<input required value={formulario.numero_ticket} onChange={(e) => actualizar({ numero_ticket: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Comprador o destinatario<input required value={formulario.comprador_nombre} onChange={(e) => actualizar({ comprador_nombre: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Subproducto<select required value={formulario.producto_id}       onChange={(e) => actualizar({ producto_id: e.target.value, estiba_id: '', lote_id: '' })}  className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona un subproducto</option>{productos.map((item) => <option key={item.id} value={item.id}>{item.codigo} · {item.nombre}</option>)}</select></label>      <label className="text-xs font-semibold text-stone-700">Ubicación de salida<select required value={formulario.estiba_id} onChange={(e) => actualizar({ estiba_id: e.target.value, lote_id: '' })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona una estiba</option>{stockPorProducto.map((item) => <option key={`${item.estiba_id}-${item.lote_id}`} value={item.estiba_id}>{item.estiba_codigo} · {item.kg_disponible.toLocaleString('es-PE')} kg disponibles</option>)}</select></label>      <div className="text-xs font-semibold text-stone-700 sm:col-span-2"><p>Lotes de origen y kg asignados</p><div className="mt-1 space-y-2 rounded-xl border border-stone-300 p-3">{stockParaAsignar.length === 0 ? <p className="text-stone-500">Selecciona producto y estiba para ver lotes disponibles.</p> : stockParaAsignar.map((item) => <label key={item.lote_id} className="flex items-center justify-between gap-3 text-stone-700"><span>{item.lote_id!.slice(0, 8)} · {item.kg_disponible.toLocaleString('es-PE')} kg</span><input type="number" min="0" max={item.kg_disponible} step="0.01" value={asignaciones[item.lote_id!] || ''} onChange={(e) => setAsignaciones((actual) => ({ ...actual, [item.lote_id!]: e.target.value }))} className="min-h-10 w-32 rounded-lg border border-stone-300 px-2 text-sm text-stone-900" /></label>)}</div></div><label className="text-xs font-semibold text-stone-700">Cantidad (kg)<input required type="number" min="0.01" step="0.01" max={stockSeleccionado?.kg_disponible} value={formulario.kg} onChange={(e) => actualizar({ kg: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Importe total<input required type="number" min="0.01" step="0.01" value={formulario.importe} onChange={(e) => actualizar({ importe: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label></div><div className="flex justify-end gap-2 border-t border-stone-200 pt-4"><button type="button" onClick={() => setModal(false)} className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700">Cancelar</button><button type="submit" disabled={guardando} className="min-h-11 rounded-xl bg-amber-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? 'Guardando...' : 'Registrar ticket'}</button></div></form></div>}
     </div>
   );
 };

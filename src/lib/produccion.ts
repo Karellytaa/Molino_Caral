@@ -62,6 +62,7 @@ export interface LoteProduccionInput {
   motivo_ajuste_merma: string | null;
   materia_prima_id: string;
   kg_consumidos: number;
+  consumos?: Array<{ lote_cascara_id: string; kg_consumidos: number }>;
   salidas: SalidaProduccionInput[];
 }
 
@@ -163,9 +164,12 @@ export async function registrarLoteProduccion(
   usuario: PerfilUsuario
 ): Promise<void> {
   const cliente = exigirSupabase();
-  const { data: lote, error: loteError } = await cliente
-    .from('lotes_produccion')
-    .insert({
+  const consumos = input.consumos || [{
+    lote_cascara_id: input.materia_prima_id,
+    kg_consumidos: input.kg_consumidos,
+  }];
+  const { error } = await cliente.rpc('rpc_registrar_lote_produccion', {
+    p_lote: {
       codigo_lote: input.codigo_lote.trim().toUpperCase(),
       variedad_id: input.variedad_id,
       fecha: input.fecha,
@@ -173,50 +177,11 @@ export async function registrarLoteProduccion(
       horas_operacion: input.horas_operacion,
       merma_kg: input.merma_kg,
       motivo_ajuste_merma: input.motivo_ajuste_merma,
-      estado: 'PENDIENTE',
-      operario_id: usuario.id,
-    })
-    .select('id')
-    .single();
-  if (loteError || !lote) {
-    throw new Error(`No se pudo crear el lote de producción: ${loteError?.message || 'respuesta vacía'}`);
-  }
-
-  const { error: consumoError } = await cliente.from('consumos_cascara').insert({
-    lote_produccion_id: lote.id,
-    lote_cascara_id: input.materia_prima_id,
-    kg_consumidos: input.kg_consumidos,
+    },
+    p_consumos: consumos,
+    p_salidas: input.salidas,
   });
-  if (consumoError) {
-    throw new Error(`El lote se creó, pero no se pudo registrar el consumo: ${consumoError.message}`);
-  }
-
-  for (const salida of input.salidas) {
-    const { data: salidaCreada, error: salidaError } = await cliente
-      .from('salidas_produccion')
-      .insert({ ...salida, lote_produccion_id: lote.id })
-      .select('id')
-      .single();
-    if (salidaError || !salidaCreada) {
-      throw new Error(`El lote se creó, pero no se pudo registrar una salida: ${salidaError?.message || 'respuesta vacía'}`);
-    }
-
-    const { error: movimientoError } = await cliente.from('movimientos_inventario').insert({
-      tipo: 'produccion',
-      producto_id: salida.producto_id,
-      presentacion_id: salida.presentacion_id,
-      lote_id: lote.id,
-      estiba_id: salida.estiba_id,
-      sacos: salida.sacos,
-      kg: salida.kg,
-      estado: 'PENDIENTE',
-      referencia_id: salidaCreada.id,
-      registrado_por: usuario.id,
-    });
-    if (movimientoError) {
-      throw new Error(`La salida se creó, pero no se pudo preparar inventario: ${movimientoError.message}`);
-    }
-  }
+  if (error) throw new Error(`No se pudo registrar el lote de producción: ${error.message}`);
 }
 
 export async function decidirLoteProduccion(
