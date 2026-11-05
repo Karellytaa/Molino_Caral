@@ -328,8 +328,12 @@ export async function guardarUsuarioYRolesRPC(
     if (error) {
       let detalle = error.message;
       if ('context' in error && error.context instanceof Response) {
+        if (error.context.status === 404) {
+          detalle =
+            'La Edge Function admin-create-user no está desplegada en Supabase. Despliega la función y vuelve a intentar.';
+        }
         const respuesta = await error.context.json().catch(() => null);
-        if (respuesta?.error) detalle = respuesta.error;
+        if (respuesta?.error && error.context.status !== 404) detalle = respuesta.error;
       }
       throw new Error(`No se pudo registrar el colaborador: ${detalle}`);
     }

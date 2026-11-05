@@ -37,7 +37,34 @@ import {
   FormularioUsuarioInput,
   PerfilUsuario,
 } from './types/erp';
-import { filtrarAvisosParaUsuario } from './utils/erpRules';
+import { filtrarAvisosParaUsuario, tienePermisoPorRoles } from './utils/erpRules';
+import { RolCodigo } from './types/erp';
+
+const permisosVista: Record<string, RolCodigo[]> = {
+  CATALOGOS: ['gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+  ACOPIO: ['operario', 'gerente_operaciones', 'gerente_general'],
+  PRODUCCION: ['operario', 'gerente_operaciones', 'gerente_general'],
+  INVENTARIO: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'],
+  COMERCIALIZACION: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'],
+  FINANZAS_COBRANZA: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+  SUBPRODUCTOS_DESPACHOS: ['operario', 'gerente_operaciones', 'gerente_finanzas', 'gerente_general'],
+};
+
+function VistaAccesoDenegado() {
+  return (
+    <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
+      <h2 className="text-xl font-bold text-red-900">Acceso no autorizado</h2>
+      <p className="mt-2 text-sm text-red-800">
+        Tu rol actual no tiene permisos para consultar este módulo.
+      </p>
+    </div>
+  );
+}
+
+function puedeVerVista(interfaz: string, roles: RolCodigo[]): boolean {
+  const requeridos = permisosVista[interfaz];
+  return !requeridos || tienePermisoPorRoles(roles, requeridos);
+}
 
 export default function App() {
   const [usuarioActual, setUsuarioActual] = useState<PerfilUsuario | null>(null);
@@ -216,13 +243,13 @@ export default function App() {
           />
         )}
 
-        {interfazActiva === 'CATALOGOS' && <Catalogos usuarioActual={usuarioActual} />}
-        {interfazActiva === 'ACOPIO' && <Acopio usuarioActual={usuarioActual} />}
-        {interfazActiva === 'PRODUCCION' && <Produccion usuarioActual={usuarioActual} />}
-        {interfazActiva === 'INVENTARIO' && <Inventario usuarioActual={usuarioActual} />}
-        {interfazActiva === 'COMERCIALIZACION' && <Comercializacion usuarioActual={usuarioActual} />}
-        {interfazActiva === 'FINANZAS_COBRANZA' && <FinanzasCobranza usuarioActual={usuarioActual} />}
-        {interfazActiva === 'SUBPRODUCTOS_DESPACHOS' && <SubproductosDespachos usuarioActual={usuarioActual} />}
+        {interfazActiva === 'CATALOGOS' && (puedeVerVista('CATALOGOS', usuarioActual.roles) ? <Catalogos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'ACOPIO' && (puedeVerVista('ACOPIO', usuarioActual.roles) ? <Acopio usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'PRODUCCION' && (puedeVerVista('PRODUCCION', usuarioActual.roles) ? <Produccion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'INVENTARIO' && (puedeVerVista('INVENTARIO', usuarioActual.roles) ? <Inventario usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'COMERCIALIZACION' && (puedeVerVista('COMERCIALIZACION', usuarioActual.roles) ? <Comercializacion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'FINANZAS_COBRANZA' && (puedeVerVista('FINANZAS_COBRANZA', usuarioActual.roles) ? <FinanzasCobranza usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'SUBPRODUCTOS_DESPACHOS' && (puedeVerVista('SUBPRODUCTOS_DESPACHOS', usuarioActual.roles) ? <SubproductosDespachos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'NOTIFICACIONES' && <Notificaciones usuarioActual={usuarioActual} />}
         {interfazActiva === 'REPORTES' && <Reportes usuarioActual={usuarioActual} />}
 
@@ -237,17 +264,17 @@ export default function App() {
       </main>
 
       {/* Pie de página sobrio con resumen de supuestos técnicos de Etapa 1 */}
-      <footer className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-4 border-t border-stone-200/80 text-xs text-stone-500 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-        <div>
+      <footer className="box-border w-full max-w-7xl min-w-0 mx-auto border-t border-stone-200/80 px-4 pt-5 pb-4 text-xs text-stone-500">
+        <div className="flex min-w-0 flex-col items-center justify-between gap-3 text-center sm:flex-row sm:items-center sm:text-left">
+          <p className="min-w-0 max-w-full break-words">
           ERP Ligero Molino Caral · Chongoyape, Lambayeque, Perú · Etapa 1
-        </div>
-        <div className="flex items-center gap-3">
+          </p>
           <button
             type="button"
             onClick={() => setModalSQLAbierto(true)}
-            className="text-amber-800 font-semibold hover:underline"
+            className="shrink-0 whitespace-nowrap font-semibold text-amber-800 hover:underline"
           >
-            Ver 6 Migraciones SQL y README
+            Ver migraciones SQL y README
           </button>
         </div>
       </footer>
