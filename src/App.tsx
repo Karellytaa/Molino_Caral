@@ -19,8 +19,8 @@ import { EncabezadoPagina } from './components/EncabezadoPagina';
 import { IF01Ingreso } from './components/IF01Ingreso';
 import { IF02UsuariosRoles } from './components/IF02UsuariosRoles';
 import { IF03Bitacora } from './components/IF03Bitacora';
+import { GestionSedes } from './components/GestionSedes';
 import { MapaInterfacesRol } from './components/MapaInterfacesRol';
-import { SqlMigrationsModal } from './components/SqlMigrationsModal';
 import {
   cerrarSesionERP,
   guardarUsuarioYRolesRPC,
@@ -41,6 +41,7 @@ import { filtrarAvisosParaUsuario, tienePermisoPorRoles } from './utils/erpRules
 import { RolCodigo } from './types/erp';
 
 const permisosVista: Record<string, RolCodigo[]> = {
+  SEDES: ['gerente_general'],
   CATALOGOS: ['gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
   ACOPIO: ['operario', 'gerente_operaciones', 'gerente_general'],
   PRODUCCION: ['operario', 'gerente_operaciones', 'gerente_general'],
@@ -73,7 +74,6 @@ export default function App() {
   const [bitacora, setBitacora] = useState<EntradaBitacora[]>([]);
   const [avisos, setAvisos] = useState<AvisoSistema[]>([]);
   const [interfazActiva, setInterfazActiva] = useState<string>('CATALOGOS');
-  const [modalSQLAbierto, setModalSQLAbierto] = useState<boolean>(false);
   const [temaOscuro, setTemaOscuro] = useState<boolean>(() =>
     window.localStorage.getItem('molino-caral-tema') === 'oscuro'
   );
@@ -236,6 +236,12 @@ export default function App() {
           />
         )}
 
+        {interfazActiva === 'SEDES' && (
+          puedeVerVista('SEDES', usuarioActual.roles)
+            ? <GestionSedes usuarioActual={usuarioActual} />
+            : <VistaAccesoDenegado />
+        )}
+
         {interfazActiva === 'MAPA-ROLES' && (
           <MapaInterfacesRol
             usuarioActual={usuarioActual}
@@ -253,7 +259,7 @@ export default function App() {
         {interfazActiva === 'NOTIFICACIONES' && <Notificaciones usuarioActual={usuarioActual} />}
         {interfazActiva === 'REPORTES' && <Reportes usuarioActual={usuarioActual} />}
 
-        {!['INICIO', 'IF-02', 'IF-03', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES'].includes(interfazActiva) && (
+        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES'].includes(interfazActiva) && (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <h2 className="text-xl font-bold text-stone-900">Módulo en preparación</h2>
             <p className="mt-2 text-sm text-stone-600">
@@ -263,27 +269,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Pie de página sobrio con resumen de supuestos técnicos de Etapa 1 */}
-      <footer className="box-border w-full max-w-7xl min-w-0 mx-auto border-t border-stone-200/80 px-4 pt-5 pb-4 text-xs text-stone-500">
-        <div className="flex min-w-0 flex-col items-center justify-between gap-3 text-center sm:flex-row sm:items-center sm:text-left">
-          <p className="min-w-0 max-w-full break-words">
-          ERP Ligero Molino Caral · Chongoyape, Lambayeque, Perú · Etapa 1
-          </p>
-          <button
-            type="button"
-            onClick={() => setModalSQLAbierto(true)}
-            className="shrink-0 whitespace-nowrap font-semibold text-amber-800 hover:underline"
-          >
-            Ver migraciones SQL y README
-          </button>
-        </div>
-      </footer>
-
-      {/* Modal con los 6 bloques numerados de SQL y el README */}
-      <SqlMigrationsModal
-        abierto={modalSQLAbierto}
-        onCerrar={() => setModalSQLAbierto(false)}
-      />
     </div>
   );
 }

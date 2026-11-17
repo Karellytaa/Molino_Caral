@@ -126,3 +126,36 @@ export interface FormularioTecnicoIncidentApp {
   sucursal_id: string;
   activo: boolean;
 }
+
+export interface EmpresaSedeIncidentApp {
+  id: string;
+  nombre: string;
+  estado: 'Activa' | 'Inactiva';
+}
+
+export interface SedeIncidentApp {
+  id: string;
+  empresa_id: string;
+  nombre: string;
+  direccion: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  activa: boolean;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface GestionSedesIncidentApp {
+  rol: 'ADMIN_GLOBAL' | 'ADMIN_EMPRESA';
+  empresas: EmpresaSedeIncidentApp[];
+  sedes: SedeIncidentApp[];
+}
+
+export interface GuardarSedeIncidentAppInput {
+  empresa_id: string;
+  nombre: string;
+  direccion: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  activa: boolean;
+}

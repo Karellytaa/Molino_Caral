@@ -1,5 +1,5 @@
 // Datos semilla de Etapa 1: 5 roles, 8 colaboradores de Molino Caral (Chongoyape),
-// equipos, presentaciones, variedades, productos, avisos, bitácora y directorio de 34 interfaces.
+// equipos, presentaciones, variedades, productos, avisos, bitácora y directorio de 35 interfaces.
 
 import {
   AvisoSistema,
@@ -383,7 +383,7 @@ export const BITACORA_SEMILLA: EntradaBitacora[] = [
   },
 ];
 
-// Catálogo completo de las 34 interfaces del proyecto para el menú según rol
+// Catálogo de interfaces del proyecto para el menú según rol
 export const CATALOGO_INTERFACES: DefinicionInterfaz[] = [
   // ETAPA 1 (Activas y completamente funcionales ahora)
   {
@@ -412,6 +412,15 @@ export const CATALOGO_INTERFACES: DefinicionInterfaz[] = [
     etapa: 1,
     habilitadaEtapa1: true,
     descripcionCorta: 'Registro automático e inmutable por trigger con valor anterior y valor nuevo (Regla 15).',
+  },
+  {
+    codigo: 'SEDES',
+    nombre: 'Gestión de sedes IncidentApp',
+    modulo: 'Seguridad y Auditoría',
+    rolesPermitidos: ['gerente_general'],
+    etapa: 1,
+    habilitadaEtapa1: true,
+    descripcionCorta: 'Administra sedes móviles; requiere además permisos administrativos de IncidentApp.',
   },
   // ETAPAS SIGUIENTES (Mapeadas en la arquitectura del menú por rol)
   {

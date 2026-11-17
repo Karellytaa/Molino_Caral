@@ -9,11 +9,15 @@ import {
 import {
   AvisoSistema,
   EmpresaIncidentApp,
+  EmpresaSedeIncidentApp,
   EntradaBitacora,
   FormularioTecnicoIncidentApp,
   FormularioUsuarioInput,
+  GestionSedesIncidentApp,
+  GuardarSedeIncidentAppInput,
   PerfilUsuario,
   RolCodigo,
+  SedeIncidentApp,
   SucursalIncidentApp,
 } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
@@ -524,6 +528,89 @@ export async function crearTecnicoIncidentApp(
     }
     throw new Error(`No se pudo crear el usuario técnico móvil: ${detalle}`);
   }
+}
+
+export async function obtenerGestionSedesIncidentApp(
+  usuarioId: string
+): Promise<GestionSedesIncidentApp> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se pueden consultar las sedes.');
+  }
+  const { data: actor, error: actorError } = await supabase
+    .from('inc_usuarios')
+    .select('rol, activo')
+    .eq('id', usuarioId)
+    .maybeSingle();
+  if (actorError) {
+    throw new Error(`No se pudo validar el acceso a Sedes: ${actorError.message}`);
+  }
+  if (!actor?.activo || !['ADMIN_GLOBAL', 'ADMIN_EMPRESA'].includes(actor.rol)) {
+    throw new Error('Para gestionar sedes, tu cuenta también necesita un rol administrador activo de IncidentApp.');
+  }
+
+  const [{ data: empresas, error: empresasError }, { data: sedes, error: sedesError }] = await Promise.all([
+    supabase.from('inc_empresas').select('id, nombre, estado').order('nombre'),
+    supabase
+      .from('inc_sucursales')
+      .select('id, empresa_id, nombre, direccion, latitud, longitud, activa, creado_en, actualizado_en')
+      .order('nombre'),
+  ]);
+  if (empresasError) throw new Error(`No se pudieron cargar las empresas: ${empresasError.message}`);
+  if (sedesError) throw new Error(`No se pudieron cargar las sedes: ${sedesError.message}`);
+
+  return {
+    rol: actor.rol,
+    empresas: (empresas || []) as EmpresaSedeIncidentApp[],
+    sedes: (sedes || []) as SedeIncidentApp[],
+  };
+}
+
+export async function guardarSedeIncidentApp(
+  input: GuardarSedeIncidentAppInput,
+  sedeId?: string
+): Promise<SedeIncidentApp> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se puede guardar la sede.');
+  }
+  const columnas = 'id, empresa_id, nombre, direccion, latitud, longitud, activa, creado_en, actualizado_en';
+  if (sedeId) {
+    const { data, error } = await supabase
+      .from('inc_sucursales')
+      .update({
+        nombre: input.nombre.trim(),
+        direccion: input.direccion,
+        latitud: input.latitud,
+        longitud: input.longitud,
+        activa: input.activa,
+      })
+      .eq('id', sedeId)
+      .select(columnas)
+      .maybeSingle();
+    if (error) {
+      if (error.code === '23505') throw new Error('Ya existe una sede con ese nombre en la empresa.');
+      throw new Error(`No se pudo actualizar la sede: ${error.message}`);
+    }
+    if (!data) throw new Error('No se pudo actualizar la sede: no existe o no tienes permisos para modificarla.');
+    return data as SedeIncidentApp;
+  }
+
+  const { data, error } = await supabase
+    .from('inc_sucursales')
+    .insert({
+      empresa_id: input.empresa_id,
+      nombre: input.nombre.trim(),
+      direccion: input.direccion,
+      latitud: input.latitud,
+      longitud: input.longitud,
+      activa: input.activa,
+    })
+    .select(columnas)
+    .single();
+  if (error) {
+    if (error.code === '23505') throw new Error('Ya existe una sede con ese nombre en la empresa.');
+    throw new Error(`No se pudo crear la sede: ${error.message}`);
+  }
+  return data as SedeIncidentApp;
 }
 
 /**

@@ -5,6 +5,10 @@ interface EncabezadoPaginaProps {
 }
 
 const paginas: Record<string, { titulo: string; descripcion: string }> = {
+  SEDES: {
+    titulo: 'Gestión de sedes',
+    descripcion: 'Administra las sucursales y ubicaciones utilizadas por IncidentApp.',
+  },
   'IF-02': {
     titulo: 'Usuarios y roles',
     descripcion: 'Administra colaboradores, estados de cuenta y permisos del sistema.',

@@ -9,6 +9,7 @@ import {
   Home,
   Landmark,
   LogOut,
+  MapPin,
   Menu,
   Moon,
   Package,
@@ -69,6 +70,7 @@ const gruposEnlaces = [
     titulo: 'Administración',
     enlaces: [
       { codigo: 'IF-02', etiqueta: 'Usuarios y Roles', icono: Users, rolesPermitidos: ['gerente_general'] },
+      { codigo: 'SEDES', etiqueta: 'Sedes', icono: MapPin, rolesPermitidos: ['gerente_general'] },
       { codigo: 'IF-03', etiqueta: 'Bitácora', icono: ClipboardList, rolesPermitidos: ['gerente_general'] },
       { codigo: 'NOTIFICACIONES', etiqueta: 'Notificaciones', icono: ReceiptText, rolesPermitidos: ['gerente_general'] },
       { codigo: 'REPORTES', etiqueta: 'Reportes', icono: FileBarChart, rolesPermitidos: ['gerente_general'] },
