@@ -13,7 +13,7 @@ No son rutas Flask con los nombres `/api_...`; son contratos Supabase. Los archi
 
 Antes de desarrollar contra estos endpoints:
 
-1. Aplica en orden `../migrations/13_incidentapp_mobile_backend.sql` y `../migrations/14_incidentapp_company_admin_memberships.sql`.
+1. Aplica en orden `../migrations/13_incidentapp_mobile_backend.sql`, `../migrations/14_incidentapp_company_admin_memberships.sql` y `../migrations/15_incidentapp_notification_history.sql`.
 2. Despliega `incident-create-company`, `incident-create-user` e `incident-send-push`.
 3. Configura `FIREBASE_SERVICE_ACCOUNT_JSON` como secreto del servidor de Edge Functions.
 4. Crea y vincula la cuenta inicial `ADMIN_GLOBAL` siguiendo la sección de preparación de `README.md`.
@@ -95,7 +95,7 @@ Las lecturas se pueden hacer con el SDK PostgREST o `GET /rest/v1/{tabla}?select
 | `inc_historial_estados` | Solo el historial de incidentes que el usuario puede consultar. Se genera desde las RPC. |
 | `inc_fotos_incidente` | Metadata de fotos de incidentes accesibles para el usuario. |
 | `inc_ubicaciones_tecnicos` | Técnico consulta su fila; administrador ve ubicaciones compartidas recientes (menos de 2 minutos) de técnicos de su sucursal asignados a incidentes `En proceso`. |
-| `inc_notificaciones` | Usuario consulta sus notificaciones; administrador de empresa consulta las de su sucursal. |
+| `inc_notificaciones` | Usuario consulta sus notificaciones; administrador de empresa consulta las de su sucursal. Cada destinatario puede actualizar solo el estado de lectura de sus propias notificaciones. |
 | `inc_push_tokens` | Consultar propios tokens. Para registrar/eliminar usa las RPC indicadas abajo. |
 
 ### Crear o modificar sucursales y activos
@@ -123,8 +123,20 @@ GET /rest/v1/inc_incidentes?select=*&order=fecha_registro.desc
 GET /rest/v1/inc_historial_estados?incidente_id=eq.<incidente-uuid>&select=*&order=creado_en.asc
 GET /rest/v1/inc_fotos_incidente?incidente_id=eq.<incidente-uuid>&select=id,ruta_archivo,subido_por,creado_en
 GET /rest/v1/inc_ubicaciones_tecnicos?select=tecnico_id,incidente_id,latitud,longitud,precision_m,fecha_actualizacion&compartiendo=eq.true
-GET /rest/v1/inc_notificaciones?select=id,incidente_id,tipo,titulo,mensaje,creada_en,enviada_en&order=creada_en.desc
+GET /rest/v1/inc_notificaciones?select=id,incidente_id,tipo,titulo,mensaje,creada_en,enviada_en,leido&order=creada_en.desc
 ```
+
+Para marcar una notificación propia como leída o no leída, usa la sesión autenticada y actualiza únicamente `leido`:
+
+```text
+PATCH /rest/v1/inc_notificaciones?id=eq.<notificacion-uuid>&usuario_id=eq.<auth-user-uuid>
+Prefer: return=representation
+Content-Type: application/json
+
+{"leido": true}
+```
+
+Envía `false` para volver a marcarla como no leída. La migración 15 habilita este campo; no se deben borrar filas para limpiar el historial. RLS y los permisos de columna impiden que el usuario actualice notificaciones de otra persona o campos distintos de `leido`.
 
 RLS aplica además los límites por usuario/rol; por ejemplo, el filtro de incidentes puede omitirse sin revelar filas no autorizadas, aunque se recomienda filtrar para paginar y reducir datos. `ADMIN_GLOBAL` puede usar la gestión global de empresas; las vistas y acciones de incidentes como `ADMIN_EMPRESA` solo se habilitan para las sucursales devueltas por `inc_admin_empresa_membresias` (además de los incidentes propios). No codificar UUIDs en la app.
 

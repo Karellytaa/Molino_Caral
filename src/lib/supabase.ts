@@ -15,6 +15,7 @@ import {
   FormularioUsuarioInput,
   GestionSedesIncidentApp,
   GuardarSedeIncidentAppInput,
+  NotificacionHistorial,
   PerfilUsuario,
   RolCodigo,
   SedeIncidentApp,
@@ -650,6 +651,108 @@ export async function listarAvisosERP(): Promise<AvisoSistema[]> {
     return (data || []) as AvisoSistema[];
   }
   return leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA);
+}
+
+export async function listarHistorialNotificacionesERP(
+  usuarioId: string
+): Promise<NotificacionHistorial[]> {
+  if (supabase) {
+    const [avisosResult, incidentAppResult] = await Promise.all([
+      supabase
+        .from('avisos')
+        .select('id,tipo,titulo,mensaje,leido,fecha')
+        .order('fecha', { ascending: false }),
+      supabase
+        .from('inc_notificaciones')
+        .select('id,tipo,titulo,mensaje,leido,creada_en')
+        .eq('usuario_id', usuarioId)
+        .order('creada_en', { ascending: false }),
+    ]);
+
+    if (avisosResult.error) {
+      throw new Error(`No se pudo cargar el historial ERP: ${avisosResult.error.message}`);
+    }
+    if (incidentAppResult.error) {
+      throw new Error(`No se pudo cargar el historial móvil: ${incidentAppResult.error.message}`);
+    }
+
+    return [
+      ...(avisosResult.data || []).map((aviso) => ({
+        id: aviso.id,
+        origen: 'ERP' as const,
+        tipo: aviso.tipo as NotificacionHistorial['tipo'],
+        titulo: aviso.titulo,
+        mensaje: aviso.mensaje,
+        leido: aviso.leido,
+        fecha: aviso.fecha,
+      })),
+      ...(incidentAppResult.data || []).map((aviso) => ({
+        id: aviso.id,
+        origen: 'INCIDENTAPP' as const,
+        tipo: aviso.tipo as NotificacionHistorial['tipo'],
+        titulo: aviso.titulo,
+        mensaje: aviso.mensaje,
+        leido: aviso.leido,
+        fecha: aviso.creada_en,
+      })),
+    ].sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha));
+  }
+
+  return leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA)
+    .map((aviso) => ({
+      id: aviso.id,
+      origen: 'ERP' as const,
+      tipo: aviso.tipo,
+      titulo: aviso.titulo,
+      mensaje: aviso.mensaje,
+      leido: aviso.leido,
+      fecha: aviso.fecha,
+    }))
+    .sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha));
+}
+
+export async function actualizarEstadoNotificacionERP(
+  origen: NotificacionHistorial['origen'],
+  avisoId: string,
+  usuarioId: string,
+  leido: boolean
+): Promise<NotificacionHistorial[]> {
+  if (supabase) {
+    let query = supabase
+      .from(origen === 'ERP' ? 'avisos' : 'inc_notificaciones')
+      .update({ leido })
+      .eq('id', avisoId);
+    if (origen === 'INCIDENTAPP') {
+      query = query.eq('usuario_id', usuarioId);
+    }
+    const { data, error } = await query.select('id');
+    if (error) throw new Error(`No se pudo actualizar la notificación: ${error.message}`);
+    if (!data?.length) {
+      throw new Error('No se encontró la notificación o no tienes permiso para modificarla.');
+    }
+    return listarHistorialNotificacionesERP(usuarioId);
+  }
+
+  if (origen === 'INCIDENTAPP') {
+    throw new Error('El historial de la aplicación móvil requiere conexión con Supabase.');
+  }
+
+  const avisos = leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA);
+  const encontrado = avisos.some((aviso) => aviso.id === avisoId);
+  if (!encontrado) throw new Error('No se encontró la notificación.');
+  const actualizados = avisos.map((aviso) => (aviso.id === avisoId ? { ...aviso, leido } : aviso));
+  guardarLocal(STORAGE_KEYS.AVISOS, actualizados);
+  return actualizados
+    .map((aviso) => ({
+      id: aviso.id,
+      origen: 'ERP' as const,
+      tipo: aviso.tipo,
+      titulo: aviso.titulo,
+      mensaje: aviso.mensaje,
+      leido: aviso.leido,
+      fecha: aviso.fecha,
+    }))
+    .sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha));
 }
 
 export async function marcarAvisoLeidoERP(avisoId: string): Promise<AvisoSistema[]> {

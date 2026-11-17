@@ -157,6 +157,12 @@ export default function App() {
     setAvisos(actualizados);
   };
 
+  const manejarEstadoAvisoERPActualizado = (avisoId: string, leido: boolean) => {
+    setAvisos((actuales) =>
+      actuales.map((aviso) => (aviso.id === avisoId ? { ...aviso, leido } : aviso))
+    );
+  };
+
   const manejarCerrarSesion = async () => {
     await cerrarSesionERP();
     setUsuarioActual(null);
@@ -256,7 +262,12 @@ export default function App() {
         {interfazActiva === 'COMERCIALIZACION' && (puedeVerVista('COMERCIALIZACION', usuarioActual.roles) ? <Comercializacion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'FINANZAS_COBRANZA' && (puedeVerVista('FINANZAS_COBRANZA', usuarioActual.roles) ? <FinanzasCobranza usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'SUBPRODUCTOS_DESPACHOS' && (puedeVerVista('SUBPRODUCTOS_DESPACHOS', usuarioActual.roles) ? <SubproductosDespachos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
-        {interfazActiva === 'NOTIFICACIONES' && <Notificaciones usuarioActual={usuarioActual} />}
+        {interfazActiva === 'NOTIFICACIONES' && (
+          <Notificaciones
+            usuarioActual={usuarioActual}
+            onEstadoAvisoERPActualizado={manejarEstadoAvisoERPActualizado}
+          />
+        )}
         {interfazActiva === 'REPORTES' && <Reportes usuarioActual={usuarioActual} />}
 
         {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES'].includes(interfazActiva) && (

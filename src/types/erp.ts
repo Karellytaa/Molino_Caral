@@ -56,6 +56,18 @@ export interface AvisoSistema {
   fecha: string;
 }
 
+export type TipoNotificacionIncidentApp = 'nuevo_incidente' | 'asignacion' | 'cambio_estado';
+
+export interface NotificacionHistorial {
+  id: string;
+  origen: 'ERP' | 'INCIDENTAPP';
+  tipo: TipoAviso | TipoNotificacionIncidentApp;
+  titulo: string;
+  mensaje: string;
+  leido: boolean;
+  fecha: string;
+}
+
 export interface DefinicionInterfaz {
   codigo: string; // Ej: 'IF-01', 'IF-02', 'IF-03'
   nombre: string;

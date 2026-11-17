@@ -4,6 +4,8 @@ Este backend vive en el mismo proyecto Supabase que el ERP, pero usa tablas y ro
 
 Para registrar colaboradores con acceso móvil desde IF-02, aplica las migraciones 13 y 14 y despliega la versión actualizada de la Edge Function `admin-create-user`. Quien realiza el alta debe tener `gerente_general` en el ERP y un rol móvil administrador activo (`ADMIN_GLOBAL` o `ADMIN_EMPRESA`); ninguno de esos permisos se hereda del otro. Un administrador de empresa solo puede crear técnicos y empleados de su propia sucursal. El rol `ADMIN_GLOBAL` no se puede asignar desde el formulario y debe aprovisionarse mediante el procedimiento de esta guía. La Edge Function `incident-create-user` sigue disponible para altas móviles independientes.
 
+Para conservar y gestionar el estado de lectura del historial de notificaciones de IncidentApp, aplica también `../migrations/15_incidentapp_notification_history.sql`. No crea otra tabla: agrega `leido` a `inc_notificaciones`; la cuenta destinataria puede alternar ese estado y las filas se conservan.
+
 El módulo **Sedes** del ERP administra `inc_sucursales` con las políticas RLS de las migraciones 13 y 14. `ADMIN_GLOBAL` puede crear sedes y administrar todas; `ADMIN_EMPRESA` solo ve y modifica las sedes que administra. Las sedes se desactivan en vez de eliminarse para conservar las referencias de usuarios e incidentes.
 
 Para implementar el cliente, consulta la [guía de integración para Android Studio](./ANDROID_STUDIO_INTEGRATION.md), que documenta autenticación, roles, endpoints, RPC, fotos, FCM y un prompt listo para la IA de Android Studio.
@@ -31,7 +33,7 @@ Usa el verde en botones principales y navegación activa; reserva el dorado y el
 
 ## Preparación
 
-1. Aplica en orden `../migrations/13_incidentapp_mobile_backend.sql` y `../migrations/14_incidentapp_company_admin_memberships.sql` en el proyecto Supabase compartido. Estas migraciones no se ejecutan automáticamente desde el repositorio.
+1. Aplica en orden `../migrations/13_incidentapp_mobile_backend.sql`, `../migrations/14_incidentapp_company_admin_memberships.sql` y `../migrations/15_incidentapp_notification_history.sql` en el proyecto Supabase compartido. Estas migraciones no se ejecutan automáticamente desde el repositorio.
 2. Usa la cuenta existente del gerente general en Supabase Auth (no crees otra cuenta). Desde el SQL Editor, vincúlala como administrador global de IncidentApp:
 
    ```sql
