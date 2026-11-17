@@ -13,9 +13,18 @@ import {
   X,
 } from 'lucide-react';
 import {
+  crearTecnicoIncidentApp,
+  listarEmpresasIncidentApp,
+  listarSucursalesIncidentApp,
+} from '../lib/supabase';
+import {
+  EmpresaIncidentApp,
+  FormularioTecnicoIncidentApp,
   FormularioUsuarioInput,
   PerfilUsuario,
   RolCodigo,
+  RolIncidentApp,
+  SucursalIncidentApp,
 } from '../types/erp';
 import {
   ROLES_SEMILLA,
@@ -55,6 +64,22 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
   const [guardando, setGuardando] = useState(false);
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
   const [exitoMensaje, setExitoMensaje] = useState<string | null>(null);
+  const [exitoConBitacora, setExitoConBitacora] = useState(true);
+  const [cargandoCatalogosIncidentApp, setCargandoCatalogosIncidentApp] = useState(false);
+  const [errorCatalogosIncidentApp, setErrorCatalogosIncidentApp] = useState<string | null>(null);
+  const [empresasIncidentApp, setEmpresasIncidentApp] = useState<EmpresaIncidentApp[]>([]);
+  const [sucursalesIncidentApp, setSucursalesIncidentApp] = useState<SucursalIncidentApp[]>([]);
+  const [modalTecnicoAbierto, setModalTecnicoAbierto] = useState(false);
+  const [guardandoTecnico, setGuardandoTecnico] = useState(false);
+  const [errorTecnico, setErrorTecnico] = useState<string | null>(null);
+  const [formTecnico, setFormTecnico] = useState<FormularioTecnicoIncidentApp>({
+    nombre: '',
+    correo: '',
+    password: '',
+    empresa_id: '',
+    sucursal_id: '',
+    activo: true,
+  });
 
   const [formData, setFormData] = useState<FormularioUsuarioInput>({
     id: undefined,
@@ -115,9 +140,10 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     );
   });
 
-  const abrirModalNuevo = () => {
+  const abrirModalNuevo = async () => {
     setErrorFormulario(null);
-    setFormData({
+    setErrorCatalogosIncidentApp(null);
+    const nuevoFormulario: FormularioUsuarioInput = {
       id: undefined,
       email: '',
       nombre_completo: '',
@@ -126,8 +152,38 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       telefono: '',
       activo: true,
       roles: ['operario'],
-    });
+      rol_incidentapp: 'EMPLEADO',
+      empresa_id: '',
+      sucursal_id: '',
+    };
+    setFormData(nuevoFormulario);
     setModalAbierto(true);
+    setCargandoCatalogosIncidentApp(true);
+    try {
+      const [empresas, sucursales] = await Promise.all([
+        listarEmpresasIncidentApp(),
+        listarSucursalesIncidentApp(),
+      ]);
+      setEmpresasIncidentApp(empresas);
+      setSucursalesIncidentApp(sucursales);
+      const empresaId = empresas[0]?.id || '';
+      setFormData((actual) => ({
+        ...actual,
+        empresa_id: empresaId,
+        sucursal_id: sucursales.find((sucursal) => sucursal.empresa_id === empresaId)?.id || '',
+      }));
+      if (empresas.length === 0 || !sucursales.some((sucursal) => sucursal.empresa_id === empresaId)) {
+        setErrorCatalogosIncidentApp(
+          'No hay empresas o sucursales móviles disponibles para tu cuenta. Verifica tu rol administrador de IncidentApp y las migraciones 13 y 14.'
+        );
+      }
+    } catch (error) {
+      setErrorCatalogosIncidentApp(
+        error instanceof Error ? error.message : 'No se pudieron cargar las empresas y sucursales móviles.'
+      );
+    } finally {
+      setCargandoCatalogosIncidentApp(false);
+    }
   };
 
   const abrirModalEditar = (u: PerfilUsuario) => {
@@ -146,6 +202,81 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     setModalAbierto(true);
   };
 
+  const abrirModalTecnico = async () => {
+    setErrorTecnico(null);
+    setErrorCatalogosIncidentApp(null);
+    setFormTecnico({
+      nombre: '',
+      correo: '',
+      password: '',
+      empresa_id: '',
+      sucursal_id: '',
+      activo: true,
+    });
+    setModalTecnicoAbierto(true);
+    setCargandoCatalogosIncidentApp(true);
+    try {
+      const [empresas, sucursales] = await Promise.all([
+        listarEmpresasIncidentApp(),
+        listarSucursalesIncidentApp(),
+      ]);
+      setEmpresasIncidentApp(empresas);
+      setSucursalesIncidentApp(sucursales);
+      const empresaId = empresas[0]?.id || '';
+      setFormTecnico((actual) => ({
+        ...actual,
+        empresa_id: empresaId,
+        sucursal_id: sucursales.find((sucursal) => sucursal.empresa_id === empresaId)?.id || '',
+      }));
+      if (empresas.length === 0 || !sucursales.some((sucursal) => sucursal.empresa_id === empresaId)) {
+        setErrorCatalogosIncidentApp(
+          'No hay empresas o sucursales móviles disponibles para tu cuenta. Verifica tu rol administrador de IncidentApp y las migraciones 13 y 14.'
+        );
+      }
+    } catch (error) {
+      setErrorCatalogosIncidentApp(
+        error instanceof Error ? error.message : 'No se pudieron cargar las empresas y sucursales móviles.'
+      );
+    } finally {
+      setCargandoCatalogosIncidentApp(false);
+    }
+  };
+
+  const manejarCrearTecnico = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nombre = formTecnico.nombre.trim();
+    const correo = formTecnico.correo.trim();
+    if (nombre.length < 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+      setErrorTecnico('Ingresa un nombre de al menos 3 caracteres y un correo válido.');
+      return;
+    }
+    if (formTecnico.password && (formTecnico.password.length < 8 || formTecnico.password.length > 128)) {
+      setErrorTecnico('La contraseña debe tener entre 8 y 128 caracteres.');
+      return;
+    }
+    if (!formTecnico.empresa_id || !formTecnico.sucursal_id) {
+      setErrorTecnico('Selecciona una empresa y una sucursal activa.');
+      return;
+    }
+    if (cargandoCatalogosIncidentApp || errorCatalogosIncidentApp) {
+      setErrorTecnico(errorCatalogosIncidentApp || 'Espera a que se carguen las empresas y sucursales.');
+      return;
+    }
+
+    setGuardandoTecnico(true);
+    setErrorTecnico(null);
+    try {
+      await crearTecnicoIncidentApp(formTecnico);
+      setModalTecnicoAbierto(false);
+      setExitoConBitacora(false);
+      setExitoMensaje(`Usuario móvil de ${nombre} creado con el rol Técnico. No se creó un perfil ERP.`);
+    } catch (error) {
+      setErrorTecnico(error instanceof Error ? error.message : 'No se pudo crear el usuario técnico móvil.');
+    } finally {
+      setGuardandoTecnico(false);
+    }
+  };
+
   const alternarRolEnFormulario = (rol: RolCodigo) => {
     setFormData((prev) => {
       const existe = prev.roles.includes(rol);
@@ -158,6 +289,14 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
 
   const manejarGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.id && (!formData.rol_incidentapp || !formData.empresa_id || !formData.sucursal_id)) {
+      setErrorFormulario('Selecciona el rol móvil, la empresa y la sucursal del colaborador.');
+      return;
+    }
+    if (!formData.id && (cargandoCatalogosIncidentApp || errorCatalogosIncidentApp)) {
+      setErrorFormulario(errorCatalogosIncidentApp || 'Espera a que se carguen las empresas y sucursales móviles.');
+      return;
+    }
     const errorVal = validarFormularioUsuario(formData);
     if (errorVal) {
       setErrorFormulario(errorVal);
@@ -169,10 +308,11 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     try {
       await onGuardarUsuario(formData);
       setModalAbierto(false);
+      setExitoConBitacora(true);
       setExitoMensaje(
         formData.id
           ? `Roles y datos de ${formData.nombre_completo} actualizados correctamente.`
-          : `Colaborador ${formData.nombre_completo} registrado correctamente.`
+          : `Colaborador ${formData.nombre_completo} y su usuario de IncidentApp registrados correctamente.`
       );
     } catch (err: any) {
       // Regla 17: No cerramos el modal ni borramos los datos escritos para permitir reintento inmediato
@@ -199,11 +339,28 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
 
           <button
             type="button"
-            onClick={abrirModalNuevo}
+            onClick={() => void abrirModalNuevo()}
             className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>Nuevo Colaborador</span>
+          </button>
+        </div>
+
+        <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-emerald-950">Usuario solo para la app móvil</h2>
+            <p className="text-xs text-emerald-900 mt-1">
+              Esta opción registra únicamente técnicos móviles; no crea un colaborador ni roles ERP.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void abrirModalTecnico()}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#197348] hover:bg-[#145A38] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <UserPlus className="w-4 h-4" />
+            Nuevo usuario móvil (Técnico)
           </button>
         </div>
 
@@ -216,13 +373,13 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
               <span>{exitoMensaje}</span>
             </div>
-            <button
+            {exitoConBitacora && <button
               type="button"
               onClick={onIrABitacora}
               className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-800 text-white text-xs font-semibold hover:bg-emerald-900"
             >
               Ver historial de actividades →
-            </button>
+            </button>}
           </div>
         )}
 
@@ -378,7 +535,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
           aria-labelledby="modal-usuario-titulo"
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
-          <div className="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-2xl border border-stone-200 shadow-2xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-5">
+          <div className="bg-white w-full max-w-5xl rounded-t-3xl sm:rounded-2xl border border-stone-200 shadow-2xl max-h-[96vh] overflow-y-auto p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 border-b border-stone-200 pb-3">
               <div>
                 <span className="text-xs font-mono text-amber-800 font-semibold">
@@ -421,8 +578,14 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               </div>
             )}
 
+            {!formData.id && errorCatalogosIncidentApp && (
+              <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-sm">
+                {errorCatalogosIncidentApp}
+              </div>
+            )}
+
             <form onSubmit={manejarGuardar} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label
                     htmlFor="campo-nombre"
@@ -523,13 +686,13 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-center">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
                 <div>
                   <label
                     htmlFor="campo-cargo"
                     className="block text-xs font-semibold text-stone-700 mb-1"
                   >
-                    Cargo en Molino Caral *
+                    Cargo en Molino Caral (puesto de trabajo) *
                   </label>
                   <input
                     id="campo-cargo"
@@ -539,12 +702,20 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     placeholder="Ej. Jefe de Turno / Balanza"
                     className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
                   />
+                  <p className="text-[11px] text-stone-500 mt-1">
+                    Escribe su puesto, por ejemplo “Operario de Planta”, “Técnico de Mantenimiento” o “Jefe de Turno”. No es un rol de acceso.
+                  </p>
                 </div>
 
-                <div className="pt-4">
+                <div>
+                  <span className="block text-xs font-semibold text-stone-700 mb-1">
+                    Estado de acceso
+                  </span>
                   <label className="min-h-[46px] px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-between cursor-pointer">
-                    <span className="text-sm font-semibold text-stone-800">
-                      Usuario Activo en Planta
+                    <span>
+                      <span className="text-sm font-semibold text-stone-800 block">
+                        {formData.id ? 'Usuario activo en ERP' : 'Cuenta activa en ERP y app móvil'}
+                      </span>
                     </span>
                     <input
                       type="checkbox"
@@ -555,6 +726,11 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                       className="w-5 h-5 accent-amber-700"
                     />
                   </label>
+                  <p className="text-[11px] text-stone-500 mt-1">
+                    {formData.id
+                      ? 'Al modificar, este estado controla el acceso al ERP.'
+                      : 'Activa permite iniciar sesión en ambos sistemas; desmárcala para bloquear el acceso.'}
+                  </p>
                 </div>
               </div>
 
@@ -567,7 +743,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     Selecciona uno o varios
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {ROLES_SEMILLA.map((rol) => {
                     const marcado = formData.roles.includes(rol.codigo);
                     return (
@@ -628,6 +804,92 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 </div>
               </div>
 
+              {!formData.id && (
+                <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-emerald-950">Acceso a la app móvil</h3>
+                    <p className="text-xs text-emerald-900 mt-1">
+                      Se creará con el mismo correo y contraseña del colaborador. El rol móvil es independiente de los roles ERP.
+                    </p>
+                  </div>
+                  {cargandoCatalogosIncidentApp ? (
+                    <div role="status" className="py-2 flex items-center gap-2 text-sm text-stone-600">
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      Cargando empresas y sucursales...
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label htmlFor="campo-rol-movil" className="block text-xs font-semibold text-stone-700 mb-1">
+                          Rol móvil *
+                        </label>
+                        <select
+                          id="campo-rol-movil"
+                          required
+                          value={formData.rol_incidentapp || 'EMPLEADO'}
+                          onChange={(e) => setFormData({
+                            ...formData,
+                            rol_incidentapp: e.target.value as Exclude<RolIncidentApp, 'TECNICO'>,
+                          })}
+                          className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm"
+                        >
+                          <option value="EMPLEADO">Empleado</option>
+                          <option value="ADMIN_EMPRESA">Administrador de empresa</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="campo-empresa-movil" className="block text-xs font-semibold text-stone-700 mb-1">
+                          Empresa *
+                        </label>
+                        <select
+                          id="campo-empresa-movil"
+                          required
+                          disabled={empresasIncidentApp.length === 0}
+                          value={formData.empresa_id || ''}
+                          onChange={(e) => {
+                            const empresaId = e.target.value;
+                            setFormData({
+                              ...formData,
+                              empresa_id: empresaId,
+                              sucursal_id: sucursalesIncidentApp.find((sucursal) => sucursal.empresa_id === empresaId)?.id || '',
+                            });
+                          }}
+                          className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm disabled:bg-stone-100"
+                        >
+                          {empresasIncidentApp.map((empresa) => (
+                            <option key={empresa.id} value={empresa.id}>{empresa.nombre}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="campo-sucursal-movil" className="block text-xs font-semibold text-stone-700 mb-1">
+                          Sucursal *
+                        </label>
+                        <select
+                          id="campo-sucursal-movil"
+                          required
+                          disabled={!formData.empresa_id || !sucursalesIncidentApp.some((sucursal) => sucursal.empresa_id === formData.empresa_id)}
+                          value={formData.sucursal_id || ''}
+                          onChange={(e) => setFormData({ ...formData, sucursal_id: e.target.value })}
+                          className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm disabled:bg-stone-100"
+                        >
+                          {sucursalesIncidentApp
+                            .filter((sucursal) => sucursal.empresa_id === formData.empresa_id)
+                            .map((sucursal) => (
+                              <option key={sucursal.id} value={sucursal.id}>{sucursal.nombre}</option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                  {empresasIncidentApp.length > 0 && sucursalesIncidentApp.length === 0 && (
+                    <p className="text-xs text-red-800">
+                      La empresa no tiene sucursales activas disponibles para asignar el usuario móvil.
+                    </p>
+                  )}
+                </section>
+              )}
+
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2 border-t border-stone-200">
                 <button
                   type="button"
@@ -638,7 +900,15 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={guardando}
+                  disabled={
+                    guardando ||
+                    (!formData.id && (
+                      cargandoCatalogosIncidentApp ||
+                      Boolean(errorCatalogosIncidentApp) ||
+                      empresasIncidentApp.length === 0 ||
+                      !sucursalesIncidentApp.some((sucursal) => sucursal.empresa_id === formData.empresa_id)
+                    ))
+                  }
                   className="min-h-[48px] px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -655,6 +925,184 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
           </div>
         </div>
       )}
+
+      {modalTecnicoAbierto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-tecnico-titulo"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div className="bg-white w-full max-w-3xl rounded-t-3xl sm:rounded-2xl border border-stone-200 shadow-2xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-5">
+            <div className="flex items-center justify-between gap-3 border-b border-stone-200 pb-3">
+              <div>
+                <span className="text-xs font-mono text-emerald-800 font-semibold">Solo IncidentApp</span>
+                <h2 id="modal-tecnico-titulo" className="text-lg font-bold text-stone-900">
+                  Registrar técnico móvil
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar formulario"
+                onClick={() => setModalTecnicoAbierto(false)}
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-sm text-stone-600">
+              Este formulario crea únicamente un usuario de IncidentApp con rol Técnico. No agrega un colaborador ni roles al ERP.
+            </p>
+
+            {errorCatalogosIncidentApp && (
+              <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-sm">
+                {errorCatalogosIncidentApp}
+              </div>
+            )}
+            {errorTecnico && (
+              <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-sm">
+                {errorTecnico}
+              </div>
+            )}
+
+            {cargandoCatalogosIncidentApp ? (
+              <div role="status" className="py-8 flex items-center justify-center gap-2 text-sm text-stone-600">
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                Cargando empresas y sucursales...
+              </div>
+            ) : (
+              <form onSubmit={manejarCrearTecnico} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label htmlFor="tecnico-nombre" className="block text-xs font-semibold text-stone-700 mb-1">
+                      Nombre completo *
+                    </label>
+                    <input
+                      id="tecnico-nombre"
+                      required
+                      minLength={3}
+                      maxLength={150}
+                      value={formTecnico.nombre}
+                      onChange={(e) => setFormTecnico({ ...formTecnico, nombre: e.target.value })}
+                      className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tecnico-correo" className="block text-xs font-semibold text-stone-700 mb-1">
+                      Correo *
+                    </label>
+                    <input
+                      id="tecnico-correo"
+                      type="email"
+                      required
+                      maxLength={150}
+                      value={formTecnico.correo}
+                      onChange={(e) => setFormTecnico({ ...formTecnico, correo: e.target.value })}
+                      className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tecnico-password" className="block text-xs font-semibold text-stone-700 mb-1">
+                      Contraseña inicial (si es una cuenta nueva)
+                    </label>
+                    <input
+                      id="tecnico-password"
+                      type="password"
+                      minLength={8}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      value={formTecnico.password || ''}
+                      onChange={(e) => setFormTecnico({ ...formTecnico, password: e.target.value })}
+                      className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                    />
+                    <p className="text-[11px] text-stone-500 mt-1">
+                      Si el correo ya tiene cuenta en Supabase, déjala vacía para vincularla.
+                    </p>
+                  </div>
+                  <div>
+                    <label htmlFor="tecnico-empresa" className="block text-xs font-semibold text-stone-700 mb-1">
+                      Empresa *
+                    </label>
+                    <select
+                      id="tecnico-empresa"
+                      required
+                      value={formTecnico.empresa_id}
+                      onChange={(e) => {
+                        const empresaId = e.target.value;
+                        setFormTecnico({
+                          ...formTecnico,
+                          empresa_id: empresaId,
+                          sucursal_id: sucursalesIncidentApp.find((sucursal) => sucursal.empresa_id === empresaId)?.id || '',
+                        });
+                      }}
+                      className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm"
+                    >
+                      {empresasIncidentApp.map((empresa) => (
+                        <option key={empresa.id} value={empresa.id}>{empresa.nombre}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="tecnico-sucursal" className="block text-xs font-semibold text-stone-700 mb-1">
+                      Sucursal *
+                    </label>
+                    <select
+                      id="tecnico-sucursal"
+                      required
+                      disabled={!formTecnico.empresa_id || !sucursalesIncidentApp.some((sucursal) => sucursal.empresa_id === formTecnico.empresa_id)}
+                      value={formTecnico.sucursal_id}
+                      onChange={(e) => setFormTecnico({ ...formTecnico, sucursal_id: e.target.value })}
+                      className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm disabled:bg-stone-100"
+                    >
+                      {sucursalesIncidentApp
+                        .filter((sucursal) => sucursal.empresa_id === formTecnico.empresa_id)
+                        .map((sucursal) => (
+                          <option key={sucursal.id} value={sucursal.id}>{sucursal.nombre}</option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+
+                <label className="min-h-[46px] px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-between cursor-pointer">
+                  <span className="text-sm font-semibold text-stone-800">Técnico móvil activo</span>
+                  <input
+                    type="checkbox"
+                    checked={formTecnico.activo}
+                    onChange={(e) => setFormTecnico({ ...formTecnico, activo: e.target.checked })}
+                    className="w-5 h-5 accent-emerald-700"
+                  />
+                </label>
+
+                <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2 border-t border-stone-200">
+                  <button
+                    type="button"
+                    onClick={() => setModalTecnicoAbierto(false)}
+                    className="min-h-[48px] px-4 py-2.5 rounded-xl border border-stone-300 text-stone-700 text-sm font-semibold hover:bg-stone-100"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      guardandoTecnico ||
+                      cargandoCatalogosIncidentApp ||
+                      Boolean(errorCatalogosIncidentApp) ||
+                      empresasIncidentApp.length === 0 ||
+                      !sucursalesIncidentApp.some((sucursal) => sucursal.empresa_id === formTecnico.empresa_id)
+                    }
+                    className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#197348] hover:bg-[#145A38] text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    {guardandoTecnico && <RefreshCw className="w-4 h-4 animate-spin" />}
+                    {guardandoTecnico ? 'Creando técnico...' : 'Crear solo usuario móvil'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

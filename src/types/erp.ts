@@ -100,4 +100,29 @@ export interface FormularioUsuarioInput {
   telefono: string;
   activo: boolean;
   roles: RolCodigo[];
+  rol_incidentapp?: Exclude<RolIncidentApp, 'TECNICO'>;
+  empresa_id?: string;
+  sucursal_id?: string;
+}
+
+export type RolIncidentApp = 'ADMIN_EMPRESA' | 'TECNICO' | 'EMPLEADO';
+
+export interface EmpresaIncidentApp {
+  id: string;
+  nombre: string;
+}
+
+export interface SucursalIncidentApp {
+  id: string;
+  empresa_id: string;
+  nombre: string;
+}
+
+export interface FormularioTecnicoIncidentApp {
+  nombre: string;
+  correo: string;
+  password?: string;
+  empresa_id: string;
+  sucursal_id: string;
+  activo: boolean;
 }

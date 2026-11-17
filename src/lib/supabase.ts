@@ -8,10 +8,13 @@ import {
 } from '../data/seedData';
 import {
   AvisoSistema,
+  EmpresaIncidentApp,
   EntradaBitacora,
+  FormularioTecnicoIncidentApp,
   FormularioUsuarioInput,
   PerfilUsuario,
   RolCodigo,
+  SucursalIncidentApp,
 } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
 
@@ -323,6 +326,11 @@ export async function guardarUsuarioYRolesRPC(
         telefono: input.telefono.trim(),
         activo: input.activo,
         roles: input.roles,
+        incidentapp: {
+          rol: input.rol_incidentapp,
+          empresa_id: input.empresa_id,
+          sucursal_id: input.sucursal_id,
+        },
       },
     });
     if (error) {
@@ -337,8 +345,10 @@ export async function guardarUsuarioYRolesRPC(
       }
       throw new Error(`No se pudo registrar el colaborador: ${detalle}`);
     }
-    if (!data?.usuario) {
-      throw new Error('El servidor no devolvió el colaborador registrado.');
+    if (!data?.usuario || !data?.usuario_incidentapp) {
+      throw new Error(
+        'El servidor no confirmó la creación de la cuenta móvil. El colaborador podría haberse registrado solo en el ERP; despliega la versión actualizada de admin-create-user antes de volver a intentarlo.'
+      );
     }
     return data.usuario as PerfilUsuario;
   }
@@ -457,6 +467,62 @@ export async function guardarUsuarioYRolesRPC(
     guardarLocal(STORAGE_KEYS.BITACORA, [nuevaEntrada, ...bitacora]);
 
     return nuevoUsuario;
+  }
+}
+
+export async function listarEmpresasIncidentApp(): Promise<EmpresaIncidentApp[]> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se pueden consultar las empresas móviles.');
+  }
+  const { data, error } = await supabase
+    .from('inc_empresas')
+    .select('id, nombre')
+    .eq('estado', 'Activa')
+    .order('nombre');
+  if (error) throw new Error(`No se pudieron cargar las empresas de IncidentApp: ${error.message}`);
+  return data || [];
+}
+
+export async function listarSucursalesIncidentApp(): Promise<SucursalIncidentApp[]> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se pueden consultar las sucursales móviles.');
+  }
+  const { data, error } = await supabase
+    .from('inc_sucursales')
+    .select('id, empresa_id, nombre')
+    .eq('activa', true)
+    .order('nombre');
+  if (error) throw new Error(`No se pudieron cargar las sucursales de IncidentApp: ${error.message}`);
+  return data || [];
+}
+
+export async function crearTecnicoIncidentApp(
+  input: FormularioTecnicoIncidentApp
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se puede crear el usuario móvil.');
+  }
+  const { error } = await supabase.functions.invoke('incident-create-user', {
+    body: {
+      nombre: input.nombre.trim(),
+      correo: input.correo.trim().toLowerCase(),
+      password: input.password || undefined,
+      rol: 'TECNICO',
+      empresa_id: input.empresa_id,
+      sucursal_id: input.sucursal_id,
+      activo: input.activo,
+    },
+  });
+  if (error) {
+    let detalle = error.message;
+    if ('context' in error && error.context instanceof Response) {
+      if (error.context.status === 404) {
+        detalle = 'La Edge Function incident-create-user no está desplegada en Supabase.';
+      }
+      const respuesta = await error.context.json().catch(() => null);
+      if (respuesta?.error && error.context.status !== 404) detalle = respuesta.error;
+    }
+    throw new Error(`No se pudo crear el usuario técnico móvil: ${detalle}`);
   }
 }
 

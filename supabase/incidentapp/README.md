@@ -1,6 +1,8 @@
 # Backend de IncidentApp
 
-Este backend vive en el mismo proyecto Supabase que el ERP, pero usa tablas y roles `inc_*` independientes. No asigna privilegios móviles a partir de `gerente_general` ni modifica las pantallas del ERP.
+Este backend vive en el mismo proyecto Supabase que el ERP, pero usa tablas y roles `inc_*` independientes. No asigna privilegios móviles a partir de `gerente_general`. IF-02 ofrece dos altas: “Nuevo Colaborador” crea el perfil ERP y una cuenta IncidentApp compartiendo correo y contraseña, para los roles móviles `ADMIN_EMPRESA` o `EMPLEADO`; “Nuevo usuario móvil (Técnico)” crea únicamente una cuenta IncidentApp `TECNICO`, sin perfil ERP. La autorización móvil sigue dependiendo de `inc_usuarios`, no de los roles ERP.
+
+Para registrar colaboradores con acceso móvil desde IF-02, aplica las migraciones 13 y 14 y despliega la versión actualizada de la Edge Function `admin-create-user`. Quien realiza el alta debe tener `gerente_general` en el ERP y un rol móvil administrador activo (`ADMIN_GLOBAL` o `ADMIN_EMPRESA`); ninguno de esos permisos se hereda del otro. Un administrador de empresa solo puede crear técnicos y empleados de su propia sucursal. El rol `ADMIN_GLOBAL` no se puede asignar desde el formulario y debe aprovisionarse mediante el procedimiento de esta guía. La Edge Function `incident-create-user` sigue disponible para altas móviles independientes.
 
 Para implementar el cliente, consulta la [guía de integración para Android Studio](./ANDROID_STUDIO_INTEGRATION.md), que documenta autenticación, roles, endpoints, RPC, fotos, FCM y un prompt listo para la IA de Android Studio.
 
@@ -55,7 +57,7 @@ Usa el verde en botones principales y navegación activa; reserva el dorado y el
    ```
 
    Esta fila le da permisos de `ADMIN_EMPRESA` solo en la Sede Chongoyape; no cambia su rol principal `ADMIN_GLOBAL`. Los futuros administradores de empresa deben asignarse a una sucursal y solo administran esa sucursal.
-4. Despliega las Edge Functions `incident-create-company`, `incident-create-user` e `incident-send-push`.
+4. Despliega las Edge Functions `admin-create-user` (versión actualizada para altas conjuntas ERP/IncidentApp), `incident-create-company`, `incident-create-user` e `incident-send-push`.
 5. Configura `FIREBASE_SERVICE_ACCOUNT_JSON` como secreto de Edge Functions con el JSON de Firebase. No lo guardes en Git, Android ni en el frontend web.
 
 La migración incluye el seed de `Molino CARAL` y `Sede Chongoyape`, con dirección `El Choloque 15890, Chongoyape 14620`, coordenadas aproximadas `-6.643, -79.388` y `creado_en` configurado al 1 de junio de 2015 (interpretando `01/06/2015` como DD/MM/AAAA).
