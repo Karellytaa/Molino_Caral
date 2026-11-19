@@ -199,7 +199,7 @@ Deno.serve(async (request) => {
         rol: 'ADMIN_EMPRESA',
         activo: true,
       })
-      .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, creado_en')
+      .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, puede_gestionar_incidentes, creado_en')
       .single();
 
     if (membershipError || !administrador) {

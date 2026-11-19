@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 import {
   crearTecnicoIncidentApp,
+  obtenerCuentaColaboradorIncidentApp,
   listarEmpresasIncidentApp,
   listarSucursalesIncidentApp,
 } from '../lib/supabase';
 import {
+  CuentaColaboradorIncidentApp,
   EmpresaIncidentApp,
   FormularioTecnicoIncidentApp,
   FormularioUsuarioInput,
@@ -34,6 +36,7 @@ import {
   tienePermisoPorRoles,
   validarFormularioUsuario,
 } from '../utils/erpRules';
+import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface IF02UsuariosRolesProps {
   usuarioActual: PerfilUsuario;
@@ -69,6 +72,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
   const [errorCatalogosIncidentApp, setErrorCatalogosIncidentApp] = useState<string | null>(null);
   const [empresasIncidentApp, setEmpresasIncidentApp] = useState<EmpresaIncidentApp[]>([]);
   const [sucursalesIncidentApp, setSucursalesIncidentApp] = useState<SucursalIncidentApp[]>([]);
+  const [cuentaMovilInicial, setCuentaMovilInicial] = useState<CuentaColaboradorIncidentApp | null>(null);
   const [modalTecnicoAbierto, setModalTecnicoAbierto] = useState(false);
   const [guardandoTecnico, setGuardandoTecnico] = useState(false);
   const [errorTecnico, setErrorTecnico] = useState<string | null>(null);
@@ -90,9 +94,27 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     telefono: '',
     activo: true,
     roles: ['operario'],
+    incidentapp_activo: true,
+    puede_gestionar_incidentes: false,
   });
 
   const tieneAccesoRLS = tienePermisoPorRoles(usuarioActual.roles, ['gerente_general']);
+  const esAdminGlobalMovil = cuentaMovilInicial?.rol === 'ADMIN_GLOBAL';
+
+  const usuariosFiltrados = useMemo(() => usuarios.filter((u) => {
+    if (filtroRol !== 'TODOS' && !u.roles.includes(filtroRol as RolCodigo)) {
+      return false;
+    }
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.nombre_completo.toLowerCase().includes(q) ||
+      u.dni.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.cargo.toLowerCase().includes(q)
+    );
+  }), [busqueda, filtroRol, usuarios]);
+  const paginaUsuarios = useTablePagination(usuariosFiltrados);
 
   if (!tieneAccesoRLS) {
     return (
@@ -126,23 +148,10 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     );
   }
 
-  const usuariosFiltrados = usuarios.filter((u) => {
-    if (filtroRol !== 'TODOS' && !u.roles.includes(filtroRol as RolCodigo)) {
-      return false;
-    }
-    const q = busqueda.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      u.nombre_completo.toLowerCase().includes(q) ||
-      u.dni.toLowerCase().includes(q) ||
-      u.email.toLowerCase().includes(q) ||
-      u.cargo.toLowerCase().includes(q)
-    );
-  });
-
   const abrirModalNuevo = async () => {
     setErrorFormulario(null);
     setErrorCatalogosIncidentApp(null);
+    setCuentaMovilInicial(null);
     const nuevoFormulario: FormularioUsuarioInput = {
       id: undefined,
       email: '',
@@ -152,6 +161,8 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       telefono: '',
       activo: true,
       roles: ['operario'],
+      incidentapp_activo: true,
+      puede_gestionar_incidentes: false,
       rol_incidentapp: 'EMPLEADO',
       empresa_id: '',
       sucursal_id: '',
@@ -186,8 +197,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     }
   };
 
-  const abrirModalEditar = (u: PerfilUsuario) => {
+  const abrirModalEditar = async (u: PerfilUsuario) => {
     setErrorFormulario(null);
+    setErrorCatalogosIncidentApp(null);
     setFormData({
       id: u.id,
       email: u.email,
@@ -197,9 +209,60 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       telefono: u.telefono,
       activo: u.activo,
       roles: [...u.roles],
+      incidentapp_activo: undefined,
+      puede_gestionar_incidentes: false,
       password: '',
     });
     setModalAbierto(true);
+    setCargandoCatalogosIncidentApp(true);
+    setCuentaMovilInicial(null);
+    try {
+      const cuentaMovil = await obtenerCuentaColaboradorIncidentApp(u.id);
+      setCuentaMovilInicial(cuentaMovil);
+      if (cuentaMovil?.rol === 'ADMIN_GLOBAL') {
+        setEmpresasIncidentApp([]);
+        setSucursalesIncidentApp([]);
+        setFormData((actual) => ({
+          ...actual,
+          incidentapp_activo: cuentaMovil.activo,
+          puede_gestionar_incidentes: cuentaMovil.puede_gestionar_incidentes,
+          rol_incidentapp: 'ADMIN_GLOBAL',
+          empresa_id: '',
+          sucursal_id: '',
+        }));
+        return;
+      }
+
+      const [empresas, sucursales] = await Promise.all([
+        listarEmpresasIncidentApp(),
+        listarSucursalesIncidentApp(),
+      ]);
+      setEmpresasIncidentApp(empresas);
+      setSucursalesIncidentApp(sucursales);
+      const empresaId = cuentaMovil?.empresa_id || empresas[0]?.id || '';
+      setFormData((actual) => ({
+        ...actual,
+        incidentapp_activo: cuentaMovil?.activo ?? false,
+        puede_gestionar_incidentes: cuentaMovil?.puede_gestionar_incidentes ?? false,
+        rol_incidentapp: cuentaMovil?.rol || 'EMPLEADO',
+        empresa_id: empresaId,
+        sucursal_id: cuentaMovil?.sucursal_id
+          || sucursales.find((sucursal) => sucursal.empresa_id === empresaId)?.id
+          || '',
+      }));
+      if (empresas.length === 0 || !sucursales.some((sucursal) => sucursal.empresa_id === empresaId)) {
+        setErrorCatalogosIncidentApp(
+          'No hay empresas o sucursales móviles disponibles para gestionar el acceso.'
+        );
+      }
+    } catch (error) {
+      setCuentaMovilInicial(null);
+      setErrorCatalogosIncidentApp(
+        error instanceof Error ? error.message : 'No se pudo consultar la cuenta de IncidentApp.'
+      );
+    } finally {
+      setCargandoCatalogosIncidentApp(false);
+    }
   };
 
   const abrirModalTecnico = async () => {
@@ -289,11 +352,15 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
 
   const manejarGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.id && (!formData.rol_incidentapp || !formData.empresa_id || !formData.sucursal_id)) {
+    if (!esAdminGlobalMovil && (!formData.id || formData.incidentapp_activo !== undefined) && (
+      !formData.rol_incidentapp || !formData.empresa_id || !formData.sucursal_id
+    )) {
       setErrorFormulario('Selecciona el rol móvil, la empresa y la sucursal del colaborador.');
       return;
     }
-    if (!formData.id && (cargandoCatalogosIncidentApp || errorCatalogosIncidentApp)) {
+    if (!esAdminGlobalMovil && (!formData.id || formData.incidentapp_activo !== undefined) && (
+      cargandoCatalogosIncidentApp || errorCatalogosIncidentApp
+    )) {
       setErrorFormulario(errorCatalogosIncidentApp || 'Espera a que se carguen las empresas y sucursales móviles.');
       return;
     }
@@ -306,16 +373,31 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     setGuardando(true);
     setErrorFormulario(null);
     try {
-      await onGuardarUsuario(formData);
+      const accesoMovilModificado = formData.id
+        && formData.incidentapp_activo !== undefined
+        && (
+          formData.incidentapp_activo !== (cuentaMovilInicial?.activo ?? false)
+          || (formData.puede_gestionar_incidentes ?? false)
+            !== (cuentaMovilInicial?.puede_gestionar_incidentes ?? false)
+          || Boolean(cuentaMovilInicial && (
+            formData.rol_incidentapp !== cuentaMovilInicial.rol
+            || (formData.empresa_id || '') !== (cuentaMovilInicial.empresa_id || '')
+            || (formData.sucursal_id || '') !== (cuentaMovilInicial.sucursal_id || '')
+          ))
+        );
+      await onGuardarUsuario({
+        ...formData,
+        incidentapp_gestionar: Boolean(accesoMovilModificado),
+      });
       setModalAbierto(false);
       setExitoConBitacora(true);
       setExitoMensaje(
         formData.id
-          ? `Roles y datos de ${formData.nombre_completo} actualizados correctamente.`
+        ? `Datos, roles y acceso móvil de ${formData.nombre_completo} actualizados correctamente.`
           : `Colaborador ${formData.nombre_completo} y su usuario de IncidentApp registrados correctamente.`
       );
     } catch (err: any) {
-      // Regla 17: No cerramos el modal ni borramos los datos escritos para permitir reintento inmediato
+      // Conservamos los datos escritos mientras mostramos el error.
       setErrorFormulario(
         err?.message || 'Error al guardar cambios en Supabase. Tus datos siguen en pantalla.'
       );
@@ -443,7 +525,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-200 text-sm">
-              {usuariosFiltrados.map((u) => (
+              {paginaUsuarios.pageRows.map((u) => (
                 <tr key={u.id} className="hover:bg-stone-50/80 transition-colors">
                   <td className="py-3.5 px-4">
                     <div className="font-bold text-stone-900">{u.nombre_completo}</div>
@@ -477,7 +559,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   <td className="py-3.5 px-4 text-right">
                     <button
                       type="button"
-                      onClick={() => abrirModalEditar(u)}
+                      onClick={() => void abrirModalEditar(u)}
                       className="min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 hover:border-stone-900 bg-white text-stone-900 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -489,11 +571,12 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             </tbody>
           </table>
         </div>
+        <TablePagination page={paginaUsuarios.page} totalPages={paginaUsuarios.totalPages} totalRows={paginaUsuarios.totalRows} onPageChange={paginaUsuarios.setPage} />
       </div>
 
       {/* Vista en Celular (<768px): Las tablas se vuelven tarjetas táctiles amplias */}
       <div className="md:hidden space-y-3">
-        {usuariosFiltrados.map((u) => (
+        {paginaUsuarios.pageRows.map((u) => (
           <div
             key={u.id}
             className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3"
@@ -517,7 +600,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
 
             <button
               type="button"
-              onClick={() => abrirModalEditar(u)}
+              onClick={() => void abrirModalEditar(u)}
               className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-semibold flex items-center justify-center gap-2"
             >
               <Edit3 className="w-4 h-4" />
@@ -525,6 +608,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             </button>
           </div>
         ))}
+        <TablePagination page={paginaUsuarios.page} totalPages={paginaUsuarios.totalPages} totalRows={paginaUsuarios.totalRows} onPageChange={paginaUsuarios.setPage} />
       </div>
 
       {/* Modal / Drawer para Crear o Editar Colaborador y sus Roles Sumados */}
@@ -567,20 +651,6 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     <p className="text-xs text-red-800 mt-0.5">{errorFormulario}</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={manejarGuardar}
-                  className="min-h-[44px] w-full px-3 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Reintentar guardado</span>
-                </button>
-              </div>
-            )}
-
-            {!formData.id && errorCatalogosIncidentApp && (
-              <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-sm">
-                {errorCatalogosIncidentApp}
               </div>
             )}
 
@@ -714,7 +784,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   <label className="min-h-[46px] px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-between cursor-pointer">
                     <span>
                       <span className="text-sm font-semibold text-stone-800 block">
-                        {formData.id ? 'Usuario activo en ERP' : 'Cuenta activa en ERP y app móvil'}
+                        Usuario activo en ERP
                       </span>
                     </span>
                     <input
@@ -727,9 +797,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     />
                   </label>
                   <p className="text-[11px] text-stone-500 mt-1">
-                    {formData.id
-                      ? 'Al modificar, este estado controla el acceso al ERP.'
-                      : 'Activa permite iniciar sesión en ambos sistemas; desmárcala para bloquear el acceso.'}
+                    Este estado controla únicamente el acceso al ERP.
                   </p>
                 </div>
               </div>
@@ -804,34 +872,86 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 </div>
               </div>
 
-              {!formData.id && (
-                <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+              <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
                   <div>
                     <h3 className="text-sm font-bold text-emerald-950">Acceso a la app móvil</h3>
                     <p className="text-xs text-emerald-900 mt-1">
-                      Se creará con el mismo correo y contraseña del colaborador. El rol móvil es independiente de los roles ERP.
+                      Usa el mismo correo y contraseña de la cuenta ERP. La contraseña no se almacena de nuevo; este estado es independiente del acceso ERP.
                     </p>
                   </div>
+                  <label className="min-h-[46px] px-3.5 py-2 rounded-xl border border-emerald-200 bg-white flex items-center justify-between cursor-pointer">
+                    <span className="text-sm font-semibold text-stone-800">
+                      Cuenta activa en app móvil
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={formData.incidentapp_activo ?? false}
+                      disabled={
+                        cargandoCatalogosIncidentApp
+                        || formData.incidentapp_activo === undefined
+                      }
+                      onChange={(e) => setFormData({
+                        ...formData,
+                        incidentapp_activo: e.target.checked,
+                      })}
+                      className="w-5 h-5 accent-emerald-700"
+                    />
+                  </label>
+                  <label className="block rounded-xl border border-emerald-200 bg-white px-3.5 py-3 cursor-pointer">
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-semibold text-stone-800">
+                        Puede gestionar incidentes
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={formData.puede_gestionar_incidentes ?? false}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          puede_gestionar_incidentes: e.target.checked,
+                        })}
+                        className="w-5 h-5 accent-emerald-700"
+                      />
+                    </span>
+                    <span className="block mt-1 text-xs text-stone-600">
+                      Autoriza al colaborador a asignar, reasignar y supervisar incidentes dentro de las áreas que tiene autorizadas.
+                    </span>
+                  </label>
                   {cargandoCatalogosIncidentApp ? (
                     <div role="status" className="py-2 flex items-center gap-2 text-sm text-stone-600">
                       <RefreshCw className="w-4 h-4 animate-spin" />
                       Cargando empresas y sucursales...
                     </div>
+                  ) : esAdminGlobalMovil ? (
+                    <div className="rounded-xl border border-emerald-200 bg-white px-3.5 py-3">
+                      <label htmlFor="campo-rol-movil" className="block text-xs font-semibold text-stone-700 mb-1">
+                        Rol móvil
+                      </label>
+                      <select
+                        id="campo-rol-movil"
+                        disabled
+                        value="ADMIN_GLOBAL"
+                        className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 bg-stone-100 text-sm"
+                      >
+                        <option value="ADMIN_GLOBAL">Administrador global</option>
+                      </select>
+                      <p className="mt-2 text-xs text-stone-600">
+                        Se conserva el acceso global existente. Este rol no se cambia desde el formulario de colaboradores.
+                      </p>
+                    </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label htmlFor="campo-rol-movil" className="block text-xs font-semibold text-stone-700 mb-1">
-                          Rol móvil *
+                          Rol móvil
                         </label>
                         <select
                           id="campo-rol-movil"
-                          required
                           value={formData.rol_incidentapp || 'EMPLEADO'}
                           onChange={(e) => setFormData({
                             ...formData,
                             rol_incidentapp: e.target.value as Exclude<RolIncidentApp, 'TECNICO'>,
                           })}
-                          className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm"
+                          className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm disabled:bg-stone-100"
                         >
                           <option value="EMPLEADO">Empleado</option>
                           <option value="ADMIN_EMPRESA">Administrador de empresa</option>
@@ -839,11 +959,10 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                       </div>
                       <div>
                         <label htmlFor="campo-empresa-movil" className="block text-xs font-semibold text-stone-700 mb-1">
-                          Empresa *
+                          Empresa
                         </label>
                         <select
                           id="campo-empresa-movil"
-                          required
                           disabled={empresasIncidentApp.length === 0}
                           value={formData.empresa_id || ''}
                           onChange={(e) => {
@@ -863,11 +982,10 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                       </div>
                       <div>
                         <label htmlFor="campo-sucursal-movil" className="block text-xs font-semibold text-stone-700 mb-1">
-                          Sucursal *
+                          Sucursal
                         </label>
                         <select
                           id="campo-sucursal-movil"
-                          required
                           disabled={!formData.empresa_id || !sucursalesIncidentApp.some((sucursal) => sucursal.empresa_id === formData.empresa_id)}
                           value={formData.sucursal_id || ''}
                           onChange={(e) => setFormData({ ...formData, sucursal_id: e.target.value })}
@@ -882,13 +1000,17 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                       </div>
                     </div>
                   )}
+                  {errorCatalogosIncidentApp && (
+                    <p role="alert" className="text-xs text-red-800">
+                      {errorCatalogosIncidentApp}
+                    </p>
+                  )}
                   {empresasIncidentApp.length > 0 && sucursalesIncidentApp.length === 0 && (
                     <p className="text-xs text-red-800">
                       La empresa no tiene sucursales activas disponibles para asignar el usuario móvil.
                     </p>
                   )}
                 </section>
-              )}
 
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2 border-t border-stone-200">
                 <button
@@ -902,11 +1024,21 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   type="submit"
                   disabled={
                     guardando ||
-                    (!formData.id && (
+                    Boolean(formData.id && cargandoCatalogosIncidentApp) ||
+                    (!esAdminGlobalMovil && !formData.id && (
                       cargandoCatalogosIncidentApp ||
                       Boolean(errorCatalogosIncidentApp) ||
                       empresasIncidentApp.length === 0 ||
                       !sucursalesIncidentApp.some((sucursal) => sucursal.empresa_id === formData.empresa_id)
+                    )) ||
+                    (!esAdminGlobalMovil && (!formData.id || formData.incidentapp_activo !== undefined) && (
+                      Boolean(errorCatalogosIncidentApp) ||
+                      !formData.empresa_id ||
+                      !formData.sucursal_id ||
+                      !sucursalesIncidentApp.some((sucursal) =>
+                        sucursal.id === formData.sucursal_id
+                        && sucursal.empresa_id === formData.empresa_id
+                      )
                     ))
                   }
                   className="min-h-[48px] px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"

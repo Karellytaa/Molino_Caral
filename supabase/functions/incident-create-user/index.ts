@@ -170,7 +170,7 @@ Deno.serve(async (request) => {
         rol,
         activo,
       })
-      .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, creado_en')
+      .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, puede_gestionar_incidentes, creado_en')
       .single();
 
     if (insertError) {

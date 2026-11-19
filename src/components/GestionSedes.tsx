@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Building2, CheckCircle2, Edit3, MapPin, Plus, RefreshCw, X } from 'lucide-react';
 import { formatearFechaPeru } from '../utils/erpRules';
 import {
@@ -8,6 +8,7 @@ import {
   SedeIncidentApp,
 } from '../types/erp';
 import { guardarSedeIncidentApp, obtenerGestionSedesIncidentApp } from '../lib/supabase';
+import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface GestionSedesProps {
   usuarioActual: PerfilUsuario;
@@ -152,9 +153,10 @@ export const GestionSedes: React.FC<GestionSedesProps> = ({ usuarioActual }) => 
     }
   };
 
-  const sedesFiltradas = sedes.filter(
+  const sedesFiltradas = useMemo(() => sedes.filter(
     (sede) => filtroEmpresa === 'TODAS' || sede.empresa_id === filtroEmpresa
-  );
+  ), [filtroEmpresa, sedes]);
+  const paginaSedes = useTablePagination(sedesFiltradas);
   const sedesActivas = sedes.filter((sede) => sede.activa).length;
 
   return (
@@ -259,7 +261,7 @@ export const GestionSedes: React.FC<GestionSedesProps> = ({ usuarioActual }) => 
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {sedesFiltradas.map((sede) => (
+                  {paginaSedes.pageRows.map((sede) => (
                     <tr key={sede.id} className="hover:bg-stone-50">
                       <td className="px-4 py-3 font-semibold text-stone-900">{sede.nombre}</td>
                       <td className="px-4 py-3 text-stone-700">{nombreEmpresa(sede.empresa_id, empresas)}</td>
@@ -299,10 +301,11 @@ export const GestionSedes: React.FC<GestionSedesProps> = ({ usuarioActual }) => 
                 </tbody>
               </table>
             </div>
+            <TablePagination page={paginaSedes.page} totalPages={paginaSedes.totalPages} totalRows={paginaSedes.totalRows} onPageChange={paginaSedes.setPage} />
           </div>
 
           <div className="space-y-3 md:hidden">
-            {sedesFiltradas.map((sede) => (
+            {paginaSedes.pageRows.map((sede) => (
               <article key={sede.id} className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -330,6 +333,7 @@ export const GestionSedes: React.FC<GestionSedesProps> = ({ usuarioActual }) => 
                 </button>
               </article>
             ))}
+            <TablePagination page={paginaSedes.page} totalPages={paginaSedes.totalPages} totalRows={paginaSedes.totalRows} onPageChange={paginaSedes.setPage} />
             {sedesFiltradas.length === 0 && (
               <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
                 No hay sedes para esta empresa.

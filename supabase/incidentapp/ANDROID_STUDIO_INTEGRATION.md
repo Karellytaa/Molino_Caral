@@ -42,10 +42,10 @@ IncidentApp usa **Supabase Auth**, no el JWT de Flask. El inicio de sesión móv
 Flujo obligatorio después del login:
 
 1. Obtener el usuario autenticado de Supabase Auth; su `id` UUID es el identificador de la persona.
-2. Consultar `public.inc_usuarios` por `id = authUser.id`, solicitando al menos `id, nombre, correo, rol, empresa_id, sucursal_id, activo`.
+2. Consultar el RPC `inc_perfil_usuario_actual()` para cargar el perfil móvil y, cuando exista, `puede_gestionar_incidentes`, `roles_erp` y `areas_autorizadas`. La respuesta representa únicamente el perfil del usuario autenticado. También se puede consultar `public.inc_usuarios` por `id = authUser.id` para datos móviles como `id, nombre, correo, rol, empresa_id, sucursal_id, activo, puede_gestionar_incidentes`.
 3. Consultar las membresías activas en `public.inc_admin_empresa_membresias` por `usuario_id = authUser.id`, solicitando `empresa_id, sucursal_id`. Cada fila concede permisos `ADMIN_EMPRESA` solo en esa sucursal; para el usuario descrito en README, esto habilita Sede Chongoyape además de su rol principal `ADMIN_GLOBAL`.
 4. Si no existe el perfil móvil o `activo` es `false`, cerrar la sesión y mostrar que la cuenta no está habilitada para IncidentApp. La ausencia de filas adicionales en `inc_admin_empresa_membresias` no invalida otros roles.
-5. Conservar en sesión el perfil y las sucursales donde tiene membresía de administrador. Usar `inc_usuarios.rol` más esas membresías para navegación y permisos; **no consultar ni inferir roles del ERP**.
+5. Conservar en sesión el perfil y las sucursales donde tiene membresía de administrador. Los roles `ADMIN_GLOBAL` y `ADMIN_EMPRESA` conservan sus permisos actuales independientemente de `puede_gestionar_incidentes`. Para `EMPLEADO`, el booleano habilita la capacidad de gestión y `areas_autorizadas` limita las áreas que la interfaz debe ofrecer; `false` conserva el flujo de reporte y consulta de incidentes propios. No consultes directamente tablas ERP desde Android: consume los roles y áreas ya calculados por el RPC.
 6. Dejar que el SDK renueve el access token. En llamadas REST manuales, cada petición autenticada debe llevar:
 
    ```text
@@ -56,7 +56,26 @@ Flujo obligatorio después del login:
 
 `SUPABASE_URL` y `SUPABASE_ANON_KEY` son configuración del cliente. La clave pública no reemplaza RLS. **Nunca incluir `SUPABASE_SERVICE_ROLE_KEY`, claves `secret`, contraseñas de servicio ni el JSON privado de Firebase en Android.**
 
-Los usuarios y roles ERP (`perfiles`, `roles`, `usuario_roles`, como `gerente_general`) son independientes. Una misma cuenta Auth puede utilizarse en ERP y Android, pero solo tendrá acceso móvil si existe su fila en `inc_usuarios`. La cuenta del gerente general se vincula explícitamente como `ADMIN_GLOBAL`; ese rol ERP no se copia ni se hereda automáticamente. La tabla `inc_admin_empresa_membresias` permite además asignarle `ADMIN_EMPRESA` en una o varias sucursales sin cambiar su rol principal.
+Los usuarios y roles ERP (`perfiles`, `roles`, `usuario_roles`, como `gerente_general`) son distintos del rol móvil. Una misma cuenta Auth puede utilizarse en ERP y Android, pero solo tendrá acceso móvil si existe su fila en `inc_usuarios`. La cuenta del gerente general se vincula explícitamente como `ADMIN_GLOBAL`; ese rol ERP no se copia ni se hereda automáticamente. Para un usuario móvil `EMPLEADO`, el permiso opcional `puede_gestionar_incidentes` se combina con `areas_autorizadas` de `inc_perfil_usuario_actual()`, calculadas desde sus roles ERP. La tabla `inc_admin_empresa_membresias` permite además asignar permisos administrativos por sucursal sin cambiar el rol principal.
+
+El RPC `inc_perfil_usuario_actual()` devuelve un objeto JSON o `null`:
+
+```json
+{
+  "id": "uuid",
+  "nombre": "Nombre del colaborador",
+  "correo": "colaborador@example.com",
+  "rol_movil": "EMPLEADO",
+  "empresa_id": "uuid",
+  "sucursal_id": "uuid",
+  "activo": true,
+  "puede_gestionar_incidentes": true,
+  "roles_erp": ["gerente_operaciones"],
+  "areas_autorizadas": ["OPERACIONES"]
+}
+```
+
+`areas_autorizadas` se calcula con esta correspondencia: `gerente_operaciones` → `OPERACIONES`, `gerente_comercial` → `COMERCIAL`, `gerente_finanzas` → `FINANZAS`, `gerente_general` → las tres. Los roles ERP se combinan si hay más de uno. El operario no recibe áreas de gestión. El permiso no otorga por sí solo acceso a todas las áreas ni cambia el rol móvil.
 
 ### Roles y pantallas
 
@@ -65,9 +84,9 @@ Los usuarios y roles ERP (`perfiles`, `roles`, `usuario_roles`, como `gerente_ge
 | `ADMIN_GLOBAL` | Administra empresas y sucursales y puede crear usuarios. Ve sus propios incidentes y los de las sucursales donde tenga una membresía `ADMIN_EMPRESA`; no obtiene lectura global de incidentes. Al reportar debe seleccionar empresa y sucursal. |
 | `ADMIN_EMPRESA` | Administra usuarios, activos e incidentes de la sucursal asignada. Puede ser rol principal o membresía adicional de un usuario global; en ambos casos el permiso queda limitado a esa sucursal. |
 | `TECNICO` | Puede reportar; consulta incidentes asignados, cambia estados permitidos y comparte ubicación mientras trabaja en un incidente `En proceso`. |
-| `EMPLEADO` | Puede reportar y consultar sus propios incidentes. |
+| `EMPLEADO` | Puede reportar y consultar sus propios incidentes. Si `puede_gestionar_incidentes` es `true`, la interfaz puede ofrecer funciones de gestión solo para `areas_autorizadas`; si es `false`, mantiene el flujo de empleado. |
 
-El servidor vuelve a validar cada acción. Ocultar pantallas por rol mejora la experiencia, pero **no sustituye** esa autorización del servidor.
+El servidor vuelve a validar cada acción. La migración 17 agrega el dato y la consulta de perfil, pero no cambia las RPC de asignación/cambio de estado ni las políticas RLS; por ello, no se debe presentar la gestión de empleados autorizados como funcional hasta implementar y verificar la autorización equivalente en el backend. Ocultar pantallas por rol mejora la experiencia, pero **no sustituye** esa autorización del servidor.
 
 ## 4. Convenciones de API
 
@@ -113,7 +132,8 @@ No hay Edge Function separada para sucursales o activos: se usa CRUD PostgREST, 
 Consultas habituales (siempre con `apikey` y el access token del usuario):
 
 ```text
-GET /rest/v1/inc_usuarios?id=eq.<auth-user-uuid>&select=id,nombre,correo,rol,empresa_id,sucursal_id,activo
+POST /rest/v1/rpc/inc_perfil_usuario_actual  body: {}
+GET /rest/v1/inc_usuarios?id=eq.<auth-user-uuid>&select=id,nombre,correo,rol,empresa_id,sucursal_id,activo,puede_gestionar_incidentes
 GET /rest/v1/inc_admin_empresa_membresias?usuario_id=eq.<auth-user-uuid>&activo=eq.true&select=empresa_id,sucursal_id,activo
 GET /rest/v1/inc_empresas?select=id,nombre,estado
 GET /rest/v1/inc_sucursales?empresa_id=eq.<empresa-uuid>&activa=eq.true&select=id,nombre,direccion,latitud,longitud
@@ -326,9 +346,11 @@ sus patrones; no agregues una segunda implementación del SDK sin necesidad.
 
 Requisitos:
 1. Usa Supabase Auth email/contraseña. Mantén sesión/renovación con el SDK.
-   Tras login consulta inc_usuarios por el UUID de Auth y las membresías
-   activas en inc_admin_empresa_membresias; rechaza perfiles inexistentes o
-   inactivos. No uses perfiles/roles/usuario_roles del ERP.
+   Tras login consulta inc_perfil_usuario_actual() y las membresías activas en
+   inc_admin_empresa_membresias; rechaza perfiles inexistentes o inactivos.
+   Conserva rol_movil, puede_gestionar_incidentes, roles_erp y
+   areas_autorizadas devueltos por el RPC. No consultes directamente tablas
+   perfiles/roles/usuario_roles del ERP.
 2. Usa los valores actuales de SUPABASE_URL y SUPABASE_ANON_KEY indicados en
    la sección 2. Configúralos con el mecanismo local/Gradle del proyecto y
    consúmelos desde la configuración de la app; no los escribas en pantallas
@@ -341,7 +363,10 @@ Requisitos:
    activos, incidentes, historial, fotos, ubicación y FCM, usando los nombres
    de tablas/RPC/Edge Functions y los parámetros exactos de esta guía.
 4. Usa RLS como autorización real; adapta navegación y pantallas al rol
-   principal y al alcance de las membresías. ADMIN_GLOBAL no obtiene acceso
+   principal, al alcance de las membresías y, para EMPLEADO, a
+   puede_gestionar_incidentes + areas_autorizadas. Los roles administrativos
+   móviles conservan sus permisos aunque el booleano sea false.
+   ADMIN_GLOBAL no obtiene acceso
    global a incidentes: solo a los propios y a los de empresas donde tenga
    membresía de administrador. No confíes solo en esconder controles.
 5. Crear usuarios va por incident-create-user; crear empresa por
@@ -358,5 +383,9 @@ Requisitos:
    nunca conviertas errores en éxito ni en listas vacías silenciosas.
 9. Añade pruebas para autenticación, permisos por rol, reportar, asignar,
    cambios de estado y errores de red usando los patrones de pruebas existentes.
+10. La migración 17 solo expone el permiso y las áreas; las RPC actuales aún
+    no autorizan la gestión por EMPLEADO. No simules éxito: identifica las
+    operaciones que rechaza el backend y documenta qué cambios del servidor
+    son necesarios antes de habilitar asignación, reasignación o supervisión.
 No cambies la interfaz del ERP ni mezcles sus roles o tablas con IncidentApp.
 ```

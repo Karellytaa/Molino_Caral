@@ -8,6 +8,7 @@ import {
 } from '../data/seedData';
 import {
   AvisoSistema,
+  CuentaColaboradorIncidentApp,
   EmpresaIncidentApp,
   EmpresaSedeIncidentApp,
   EntradaBitacora,
@@ -93,7 +94,7 @@ export function configurarSimulacionFalloRed(activo: boolean): void {
 function verificarConexionORechazar(): void {
   if (obtenerSimulacionFalloRed()) {
     throw new Error(
-      'Fallo de conexión con el servidor (Regla 17). No se perdió lo escrito en el formulario; verifica tu señal de internet y pulsa Reintentar.'
+      'Fallo de conexión con el servidor (Regla 17). No se perdió lo escrito en el formulario; verifica tu conexión.'
     );
   }
 }
@@ -302,15 +303,34 @@ export async function guardarUsuarioYRolesRPC(
   }
 
   if (supabase && input.id) {
-    const { error } = await supabase.rpc('rpc_actualizar_usuario_y_roles', {
+    const parametrosERP = {
       p_usuario_id: input.id,
       p_nombre_completo: input.nombre_completo,
       p_cargo: input.cargo,
       p_telefono: input.telefono,
       p_activo: input.activo,
       p_roles_codigos: input.roles,
-    });
-    if (error) throw new Error(`Error en RPC rpc_actualizar_usuario_y_roles: ${error.message}`);
+    };
+    if (input.incidentapp_gestionar) {
+      const { error } = await supabase.rpc('rpc_actualizar_usuario_y_roles_incidentapp_con_permisos', {
+        ...parametrosERP,
+        p_gestionar_incidentapp: true,
+        p_incidentapp_activo: input.incidentapp_activo === true,
+        p_rol_incidentapp: input.rol_incidentapp || null,
+        p_empresa_id: input.empresa_id || null,
+        p_sucursal_id: input.sucursal_id || null,
+        p_puede_gestionar_incidentes: input.puede_gestionar_incidentes === true,
+      });
+      if (error) {
+        const detalle = error.message.includes('rpc_actualizar_usuario_y_roles_incidentapp_con_permisos')
+          ? 'Aplica la migración 17 de permisos de gestión de incidentes en Supabase antes de guardar el acceso móvil.'
+          : error.message;
+        throw new Error(`No se pudo guardar el colaborador y su acceso móvil: ${detalle}`);
+      }
+    } else {
+      const { error } = await supabase.rpc('rpc_actualizar_usuario_y_roles', parametrosERP);
+      if (error) throw new Error(`Error en RPC rpc_actualizar_usuario_y_roles: ${error.message}`);
+    }
 
     const usuariosActualizados = await listarUsuariosERP();
     const actualizado = usuariosActualizados.find((usuario) => usuario.id === input.id);
@@ -335,6 +355,8 @@ export async function guardarUsuarioYRolesRPC(
           rol: input.rol_incidentapp,
           empresa_id: input.empresa_id,
           sucursal_id: input.sucursal_id,
+          activo: input.incidentapp_activo !== false,
+          puede_gestionar_incidentes: input.puede_gestionar_incidentes === true,
         },
       },
     });
@@ -343,7 +365,7 @@ export async function guardarUsuarioYRolesRPC(
       if ('context' in error && error.context instanceof Response) {
         if (error.context.status === 404) {
           detalle =
-            'La Edge Function admin-create-user no está desplegada en Supabase. Despliega la función y vuelve a intentar.';
+            'La Edge Function admin-create-user no está desplegada en Supabase. El administrador debe desplegar la función actualizada.';
         }
         const respuesta = await error.context.json().catch(() => null);
         if (respuesta?.error && error.context.status !== 404) detalle = respuesta.error;
@@ -352,7 +374,7 @@ export async function guardarUsuarioYRolesRPC(
     }
     if (!data?.usuario || !data?.usuario_incidentapp) {
       throw new Error(
-        'El servidor no confirmó la creación de la cuenta móvil. El colaborador podría haberse registrado solo en el ERP; despliega la versión actualizada de admin-create-user antes de volver a intentarlo.'
+        'El servidor no confirmó el alta conjunta del colaborador y su cuenta móvil. El administrador debe actualizar la Edge Function admin-create-user en Supabase.'
       );
     }
     return data.usuario as PerfilUsuario;
@@ -499,6 +521,40 @@ export async function listarSucursalesIncidentApp(): Promise<SucursalIncidentApp
     .order('nombre');
   if (error) throw new Error(`No se pudieron cargar las sucursales de IncidentApp: ${error.message}`);
   return data || [];
+}
+
+export async function obtenerCuentaColaboradorIncidentApp(
+  usuarioId: string
+): Promise<CuentaColaboradorIncidentApp | null> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se puede consultar el acceso móvil.');
+  }
+  const { data, error } = await supabase
+    .from('inc_usuarios')
+    .select('id, empresa_id, sucursal_id, rol, activo, puede_gestionar_incidentes')
+    .eq('id', usuarioId)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`No se pudo consultar la cuenta de IncidentApp: ${error.message}`);
+  }
+  if (!data) return null;
+  if (data.rol === 'ADMIN_GLOBAL') {
+    if (data.empresa_id || data.sucursal_id) {
+      throw new Error('La cuenta móvil ADMIN_GLOBAL debe tener empresa y sucursal vacías.');
+    }
+  } else if (!['ADMIN_EMPRESA', 'EMPLEADO'].includes(data.rol)
+      || !data.empresa_id
+      || !data.sucursal_id) {
+    throw new Error('La cuenta móvil tiene una configuración que no se puede administrar desde este formulario.');
+  }
+  return {
+    id: data.id,
+    empresa_id: data.empresa_id,
+    sucursal_id: data.sucursal_id,
+    rol: data.rol as CuentaColaboradorIncidentApp['rol'],
+    activo: data.activo,
+    puede_gestionar_incidentes: data.puede_gestionar_incidentes,
+  };
 }
 
 export async function crearTecnicoIncidentApp(

@@ -112,12 +112,24 @@ export interface FormularioUsuarioInput {
   telefono: string;
   activo: boolean;
   roles: RolCodigo[];
+  incidentapp_activo?: boolean;
+  incidentapp_gestionar?: boolean;
+  puede_gestionar_incidentes?: boolean;
   rol_incidentapp?: Exclude<RolIncidentApp, 'TECNICO'>;
   empresa_id?: string;
   sucursal_id?: string;
 }
 
-export type RolIncidentApp = 'ADMIN_EMPRESA' | 'TECNICO' | 'EMPLEADO';
+export type RolIncidentApp = 'ADMIN_GLOBAL' | 'ADMIN_EMPRESA' | 'TECNICO' | 'EMPLEADO';
+
+export interface CuentaColaboradorIncidentApp {
+  id: string;
+  empresa_id: string | null;
+  sucursal_id: string | null;
+  rol: Exclude<RolIncidentApp, 'TECNICO'>;
+  activo: boolean;
+  puede_gestionar_incidentes: boolean;
+}
 
 export interface EmpresaIncidentApp {
   id: string;
