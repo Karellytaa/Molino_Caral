@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -17,6 +17,7 @@ import {
   obtenerCuentaColaboradorIncidentApp,
   listarEmpresasIncidentApp,
   listarSucursalesIncidentApp,
+  listarTecnicosIncidentApp,
 } from '../lib/supabase';
 import {
   CuentaColaboradorIncidentApp,
@@ -27,6 +28,7 @@ import {
   RolCodigo,
   RolIncidentApp,
   SucursalIncidentApp,
+  TecnicoIncidentApp,
 } from '../types/erp';
 import {
   ROLES_SEMILLA,
@@ -54,6 +56,11 @@ const ETIQUETA_ROL: Record<RolCodigo, string> = {
   gerente_finanzas: 'Gerente de Finanzas',
 };
 
+interface UsuarioTablaIF02 extends PerfilUsuario {
+  tecnicoMovil: TecnicoIncidentApp | null;
+  soloMovil: boolean;
+}
+
 export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
   usuarioActual,
   usuarios,
@@ -63,6 +70,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
 }) => {
   const [busqueda, setBusqueda] = useState('');
   const [filtroRol, setFiltroRol] = useState<string>('TODOS');
+  const [tecnicos, setTecnicos] = useState<TecnicoIncidentApp[]>([]);
+  const [cargandoTecnicos, setCargandoTecnicos] = useState(false);
+  const [errorTecnicos, setErrorTecnicos] = useState<string | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
@@ -101,8 +111,55 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
   const tieneAccesoRLS = tienePermisoPorRoles(usuarioActual.roles, ['gerente_general']);
   const esAdminGlobalMovil = cuentaMovilInicial?.rol === 'ADMIN_GLOBAL';
 
-  const usuariosFiltrados = useMemo(() => usuarios.filter((u) => {
-    if (filtroRol !== 'TODOS' && !u.roles.includes(filtroRol as RolCodigo)) {
+  const cargarTecnicos = useCallback(async () => {
+    setCargandoTecnicos(true);
+    setErrorTecnicos(null);
+    try {
+      setTecnicos(await listarTecnicosIncidentApp());
+    } catch (error) {
+      setErrorTecnicos(
+        error instanceof Error ? error.message : 'No se pudieron cargar los técnicos móviles.'
+      );
+    } finally {
+      setCargandoTecnicos(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tieneAccesoRLS) void cargarTecnicos();
+  }, [cargarTecnicos, tieneAccesoRLS]);
+
+  const filasUsuarios = useMemo<UsuarioTablaIF02[]>(() => {
+    const tecnicosPorId = new Map(tecnicos.map((tecnico) => [tecnico.id, tecnico]));
+    const idsERP = new Set(usuarios.map((usuario) => usuario.id));
+    const filasERP = usuarios.map((usuario) => ({
+      ...usuario,
+      tecnicoMovil: tecnicosPorId.get(usuario.id) || null,
+      soloMovil: false,
+    }));
+    const filasTecnicosMoviles = tecnicos
+      .filter((tecnico) => !idsERP.has(tecnico.id))
+      .map((tecnico) => ({
+        id: tecnico.id,
+        email: tecnico.correo,
+        nombre_completo: tecnico.nombre,
+        dni: '',
+        cargo: 'Técnico móvil',
+        telefono: '',
+        activo: tecnico.activo,
+        roles: [],
+        creado_en: tecnico.creado_en,
+        actualizado_en: tecnico.actualizado_en,
+        tecnicoMovil: tecnico,
+        soloMovil: true,
+      }));
+    return [...filasERP, ...filasTecnicosMoviles];
+  }, [tecnicos, usuarios]);
+
+  const usuariosFiltrados = useMemo(() => filasUsuarios.filter((u) => {
+    if (filtroRol === 'TECNICO' && !u.tecnicoMovil) return false;
+    if (filtroRol !== 'TODOS' && filtroRol !== 'TECNICO'
+        && (u.soloMovil || !u.roles.includes(filtroRol as RolCodigo))) {
       return false;
     }
     const q = busqueda.trim().toLowerCase();
@@ -113,7 +170,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       u.email.toLowerCase().includes(q) ||
       u.cargo.toLowerCase().includes(q)
     );
-  }), [busqueda, filtroRol, usuarios]);
+  }), [busqueda, filtroRol, filasUsuarios]);
   const paginaUsuarios = useTablePagination(usuariosFiltrados);
 
   if (!tieneAccesoRLS) {
@@ -197,7 +254,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     }
   };
 
-  const abrirModalEditar = async (u: PerfilUsuario) => {
+  const abrirModalEditar = async (u: UsuarioTablaIF02) => {
     setErrorFormulario(null);
     setErrorCatalogosIncidentApp(null);
     setFormData({
@@ -217,6 +274,28 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     setCargandoCatalogosIncidentApp(true);
     setCuentaMovilInicial(null);
     try {
+      if (u.tecnicoMovil) {
+        setCuentaMovilInicial({
+          id: u.tecnicoMovil.id,
+          empresa_id: u.tecnicoMovil.empresa_id,
+          sucursal_id: u.tecnicoMovil.sucursal_id,
+          rol: 'TECNICO',
+          activo: u.tecnicoMovil.activo,
+          puede_gestionar_incidentes: false,
+        });
+        setEmpresasIncidentApp([]);
+        setSucursalesIncidentApp([]);
+        setFormData((actual) => ({
+          ...actual,
+          incidentapp_activo: undefined,
+          puede_gestionar_incidentes: false,
+          rol_incidentapp: undefined,
+          empresa_id: undefined,
+          sucursal_id: undefined,
+        }));
+        return;
+      }
+
       const cuentaMovil = await obtenerCuentaColaboradorIncidentApp(u.id);
       setCuentaMovilInicial(cuentaMovil);
       if (cuentaMovil?.rol === 'ADMIN_GLOBAL') {
@@ -244,7 +323,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
         ...actual,
         incidentapp_activo: cuentaMovil?.activo ?? false,
         puede_gestionar_incidentes: cuentaMovil?.puede_gestionar_incidentes ?? false,
-        rol_incidentapp: cuentaMovil?.rol || 'EMPLEADO',
+        rol_incidentapp: cuentaMovil?.rol && cuentaMovil.rol !== 'TECNICO'
+          ? cuentaMovil.rol
+          : 'EMPLEADO',
         empresa_id: empresaId,
         sucursal_id: cuentaMovil?.sucursal_id
           || sucursales.find((sucursal) => sucursal.empresa_id === empresaId)?.id
@@ -330,6 +411,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     setErrorTecnico(null);
     try {
       await crearTecnicoIncidentApp(formTecnico);
+      await cargarTecnicos();
       setModalTecnicoAbierto(false);
       setExitoConBitacora(false);
       setExitoMensaje(`Usuario móvil de ${nombre} creado con el rol Técnico. No se creó un perfil ERP.`);
@@ -465,6 +547,18 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
           </div>
         )}
 
+        {errorTecnicos && (
+          <div role="alert" className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-sm">
+            {errorTecnicos}
+          </div>
+        )}
+
+        {cargandoTecnicos && (
+          <div role="status" className="mt-4 text-xs text-stone-500">
+            Cargando técnicos móviles...
+          </div>
+        )}
+
         {/* Controles de búsqueda y filtro por rol */}
         <div className="mt-5 pt-5 border-t border-stone-100 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
           <div className="relative flex-1 max-w-md">
@@ -492,6 +586,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               { id: 'gerente_general', label: 'G. General' },
               { id: 'gerente_comercial', label: 'G. Comercial' },
               { id: 'gerente_finanzas', label: 'G. Finanzas' },
+              { id: 'TECNICO', label: 'Técnico' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -519,7 +614,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 <th className="py-3.5 px-4">Colaborador</th>
                 <th className="py-3.5 px-4">DNI / Teléfono</th>
                 <th className="py-3.5 px-4">Cargo</th>
-                <th className="py-3.5 px-4">Roles Asignados (Permisos se suman)</th>
+                <th className="py-3.5 px-4">Roles ERP / móvil</th>
                 <th className="py-3.5 px-4">Estado</th>
                 <th className="py-3.5 px-4 text-right">Acción</th>
               </tr>
@@ -532,17 +627,27 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     <div className="text-xs font-mono text-stone-500">{u.email}</div>
                   </td>
                   <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-stone-700">
-                    <div>DNI: {u.dni}</div>
+                    <div>DNI: {u.dni || '—'}</div>
                     <div className="text-stone-500">Tel: {u.telefono || '—'}</div>
                   </td>
                   <td className="py-3.5 px-4 text-stone-700">{u.cargo}</td>
                   <td className="py-3.5 px-4">
-                    <div className="text-xs font-semibold text-amber-900">
-                      {u.roles.map((r) => ETIQUETA_ROL[r] || r).join(' + ')}
-                    </div>
-                    <div className="text-[11px] font-mono text-stone-500 mt-0.5">
-                      {u.roles.join(' · ')}
-                    </div>
+                    {u.roles.length > 0 ? (
+                      <>
+                        <div className="text-xs font-semibold text-amber-900">
+                          {u.roles.map((r) => ETIQUETA_ROL[r] || r).join(' + ')}
+                        </div>
+                        <div className="text-[11px] font-mono text-stone-500 mt-0.5">
+                          {u.roles.join(' · ')}
+                        </div>
+                      </>
+                    ) : null}
+                    {u.tecnicoMovil && (
+                      <div className={u.roles.length > 0 ? 'mt-1' : ''}>
+                        <div className="text-xs font-semibold text-emerald-800">Técnico móvil</div>
+                        <div className="text-[11px] font-mono text-stone-500 mt-0.5">TECNICO</div>
+                      </div>
+                    )}
                   </td>
                   <td className="py-3.5 px-4">
                     <span
@@ -557,14 +662,18 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     </div>
                   </td>
                   <td className="py-3.5 px-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => void abrirModalEditar(u)}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 hover:border-stone-900 bg-white text-stone-900 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Editar roles</span>
-                    </button>
+                    {u.soloMovil ? (
+                      <span className="text-xs text-stone-500">Solo usuario móvil</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void abrirModalEditar(u)}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 hover:border-stone-900 bg-white text-stone-900 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Editar roles</span>
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -584,28 +693,42 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-xs font-mono text-stone-500 tabular-nums">
-                  DNI {u.dni} · {u.activo ? 'Activo' : 'Inactivo'}
+                  DNI {u.dni || '—'} · {u.activo ? 'Activo' : 'Inactivo'}
                 </div>
                 <h3 className="text-base font-bold text-stone-900">{u.nombre_completo}</h3>
+                <p className="text-xs font-mono text-stone-500">{u.email}</p>
                 <p className="text-xs text-stone-600">{u.cargo}</p>
               </div>
             </div>
 
             <div className="text-xs text-stone-700 bg-stone-50 p-3 rounded-xl border border-stone-200/70">
-              <span className="text-stone-500 block mb-0.5">Roles asignados (se suman):</span>
-              <span className="font-semibold text-amber-900">
-                {u.roles.map((r) => ETIQUETA_ROL[r] || r).join(' + ')}
-              </span>
+              <span className="text-stone-500 block mb-0.5">Roles ERP / móvil:</span>
+              {u.roles.length > 0 && (
+                <span className="font-semibold text-amber-900 block">
+                  {u.roles.map((r) => ETIQUETA_ROL[r] || r).join(' + ')}
+                </span>
+              )}
+              {u.tecnicoMovil && (
+                <span className="font-semibold text-emerald-800 block">
+                  Técnico móvil (TECNICO)
+                </span>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void abrirModalEditar(u)}
-              className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-semibold flex items-center justify-center gap-2"
-            >
-              <Edit3 className="w-4 h-4" />
-              <span>Editar roles de {u.nombre_completo.split(' ')[0]}</span>
-            </button>
+            {u.soloMovil ? (
+              <p className="text-xs text-stone-500 text-center">
+                Cuenta técnica móvil independiente; no tiene perfil ERP.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void abrirModalEditar(u)}
+                className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-semibold flex items-center justify-center gap-2"
+              >
+                <Edit3 className="w-4 h-4" />
+                <span>Editar roles de {u.nombre_completo.split(' ')[0]}</span>
+              </button>
+            )}
           </div>
         ))}
         <TablePagination page={paginaUsuarios.page} totalPages={paginaUsuarios.totalPages} totalRows={paginaUsuarios.totalRows} onPageChange={paginaUsuarios.setPage} />
@@ -873,6 +996,18 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               </div>
 
               <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+                {cuentaMovilInicial?.rol === 'TECNICO' ? (
+                  <div>
+                    <h3 className="text-sm font-bold text-emerald-950">Acceso a la app móvil</h3>
+                    <p className="text-xs text-emerald-900 mt-1">
+                      Esta cuenta conserva el rol Técnico móvil. Desde este formulario solo se editan los datos y roles del ERP.
+                    </p>
+                    <p className="text-xs font-semibold text-emerald-900 mt-2">
+                      Estado móvil: {cuentaMovilInicial.activo ? 'Activo' : 'Inactivo'}
+                    </p>
+                  </div>
+                ) : (
+                  <>
                   <div>
                     <h3 className="text-sm font-bold text-emerald-950">Acceso a la app móvil</h3>
                     <p className="text-xs text-emerald-900 mt-1">
@@ -1010,6 +1145,8 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                       La empresa no tiene sucursales activas disponibles para asignar el usuario móvil.
                     </p>
                   )}
+                  </>
+                )}
                 </section>
 
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2 border-t border-stone-200">

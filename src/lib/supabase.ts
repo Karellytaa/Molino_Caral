@@ -21,6 +21,7 @@ import {
   RolCodigo,
   SedeIncidentApp,
   SucursalIncidentApp,
+  TecnicoIncidentApp,
 } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
 
@@ -523,6 +524,21 @@ export async function listarSucursalesIncidentApp(): Promise<SucursalIncidentApp
   return data || [];
 }
 
+export async function listarTecnicosIncidentApp(): Promise<TecnicoIncidentApp[]> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se pueden consultar los técnicos móviles.');
+  }
+  const { data, error } = await supabase
+    .from('inc_usuarios')
+    .select('id, nombre, correo, empresa_id, sucursal_id, activo, creado_en, actualizado_en')
+    .eq('rol', 'TECNICO')
+    .order('nombre');
+  if (error) {
+    throw new Error(`No se pudieron cargar los técnicos móviles: ${error.message}`);
+  }
+  return data || [];
+}
+
 export async function obtenerCuentaColaboradorIncidentApp(
   usuarioId: string
 ): Promise<CuentaColaboradorIncidentApp | null> {
@@ -542,7 +558,7 @@ export async function obtenerCuentaColaboradorIncidentApp(
     if (data.empresa_id || data.sucursal_id) {
       throw new Error('La cuenta móvil ADMIN_GLOBAL debe tener empresa y sucursal vacías.');
     }
-  } else if (!['ADMIN_EMPRESA', 'EMPLEADO'].includes(data.rol)
+  } else if (!['ADMIN_EMPRESA', 'EMPLEADO', 'TECNICO'].includes(data.rol)
       || !data.empresa_id
       || !data.sucursal_id) {
     throw new Error('La cuenta móvil tiene una configuración que no se puede administrar desde este formulario.');
@@ -582,6 +598,9 @@ export async function crearTecnicoIncidentApp(
       }
       const respuesta = await error.context.json().catch(() => null);
       if (respuesta?.error && error.context.status !== 404) detalle = respuesta.error;
+    } else if (error.name === 'FunctionsFetchError') {
+      detalle =
+        'No se pudo conectar con incident-create-user. Verifica que la función esté desplegada en el proyecto Supabase configurado y que su preflight CORS esté habilitado.';
     }
     throw new Error(`No se pudo crear el usuario técnico móvil: ${detalle}`);
   }

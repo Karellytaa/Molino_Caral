@@ -126,9 +126,20 @@ export interface CuentaColaboradorIncidentApp {
   id: string;
   empresa_id: string | null;
   sucursal_id: string | null;
-  rol: Exclude<RolIncidentApp, 'TECNICO'>;
+  rol: RolIncidentApp;
   activo: boolean;
   puede_gestionar_incidentes: boolean;
+}
+
+export interface TecnicoIncidentApp {
+  id: string;
+  nombre: string;
+  correo: string;
+  empresa_id: string;
+  sucursal_id: string;
+  activo: boolean;
+  creado_en: string;
+  actualizado_en: string;
 }
 
 export interface EmpresaIncidentApp {
