@@ -146,6 +146,8 @@ export const InicioERP: React.FC<InicioERPProps> = ({ usuarioActual, onIrAInterf
 
   const fechaActual = fechaTexto(fechaLocal(new Date())).toUpperCase();
   const accesos = [
+    ...(usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_finanzas')
+      ? [{ codigo: 'PLANILLAS', titulo: 'Planillas', descripcion: 'Configuración laboral y contratos.', icono: Banknote }] : []),
     { codigo: 'CATALOGOS', titulo: 'Catálogos', descripcion: 'Maestros del molino.', icono: BookOpen },
     ...(usuarioActual.roles.includes('gerente_general')
       ? [

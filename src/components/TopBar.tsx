@@ -67,6 +67,12 @@ const gruposEnlaces = [
     ],
   },
   {
+    titulo: 'Recursos humanos',
+    enlaces: [
+      { codigo: 'PLANILLAS', etiqueta: 'Planillas', icono: ReceiptText, rolesPermitidos: ['gerente_finanzas', 'gerente_general'] },
+    ],
+  },
+  {
     titulo: 'Administración',
     enlaces: [
       { codigo: 'IF-02', etiqueta: 'Usuarios y Roles', icono: Users, rolesPermitidos: ['gerente_general'] },
