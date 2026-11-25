@@ -67,7 +67,7 @@ Usa el verde en botones principales y navegación activa; reserva el dorado y el
    ```
 
    Esta fila le da permisos de `ADMIN_EMPRESA` solo en la Sede Chongoyape; no cambia su rol principal `ADMIN_GLOBAL`. Los futuros administradores de empresa deben asignarse a una sucursal y solo administran esa sucursal.
-4. Despliega las Edge Functions `admin-create-user` (versión actualizada para altas conjuntas ERP/IncidentApp), `incident-create-company`, `incident-create-user` e `incident-send-push`.
+4. Despliega las Edge Functions `admin-create-user` (versión actualizada para altas conjuntas ERP/IncidentApp), `incident-create-company`, `incident-create-user`, `incident-send-push`, `crear-usuario-incidentapp` y `enviar-push-incidentes`.
 5. Configura `FIREBASE_SERVICE_ACCOUNT_JSON` como secreto de Edge Functions con el JSON de Firebase. No lo guardes en Git, Android ni en el frontend web.
 
 La migración incluye el seed de `Molino CARAL` y `Sede Chongoyape`, con dirección `El Choloque 15890, Chongoyape 14620`, coordenadas aproximadas `-6.643, -79.388` y `creado_en` configurado al 1 de junio de 2015 (interpretando `01/06/2015` como DD/MM/AAAA).
@@ -93,6 +93,27 @@ Cualquier usuario móvil activo puede reportar. Para `ADMIN_GLOBAL`, la empresa 
 - Crear empresa, sucursal inicial y administrador de sucursal: Edge Function `incident-create-company`; requiere `sucursal_nombre` y acepta dirección/coordenadas opcionales. Para vincular una cuenta Auth ya existente, omite `admin_password`.
 - Crear usuarios: Edge Function `incident-create-user`. Acepta `ADMIN_EMPRESA`, `TECNICO` (también `Técnico`) y `EMPLEADO`; todos requieren una sucursal activa. Un administrador de empresa solo puede crear técnicos y empleados de su sucursal. Para vincular una cuenta Auth existente, omite `password`.
 - Modificar usuario: RPC `inc_actualizar_usuario` con `p_usuario_id`, `p_nombre`, `p_rol`, `p_sucursal_id` y `p_activo`. Acepta `TECNICO` o `Técnico` y valida que administradores de empresa, técnicos y empleados tengan una sucursal activa. Un administrador de empresa solo puede modificar usuarios de su sucursal. No permite desactivar ni cambiar el rol de un técnico con incidentes abiertos o en proceso. Modifica nombre, rol, sucursal y estado activo; no cambia correo ni contraseña.
+
+## Migraciones 24–25 y APIs complementarias
+
+Aplica `../migrations/24_incidentapp_app_completa.sql` después de las migraciones 01–23. Agrega las vistas `inc_v_incidentes` y `inc_v_ubicaciones_tecnicos`, el detalle JSON `inc_obtener_incidente_detalle`, estadísticas administrativas `inc_estadisticas_admin`, cambio de prioridad `inc_cambiar_prioridad` y marcado de notificaciones `inc_marcar_notificaciones_leidas`. También amplía `inc_perfil_usuario_actual()` con `rol`, `empresa_nombre` y `sucursal_nombre`, y habilita Realtime para incidentes y notificaciones. El detalle y las vistas aplican las políticas RLS y los helpers de autorización existentes. `inc_cambiar_estado` ya desactiva el envío de ubicación al finalizar; no se reemplaza.
+
+`../migrations/25_incidentapp_datos_prueba.sql` es opcional: crea datos de QA para un usuario de cada rol y varios incidentes. Crea antes las cuatro cuentas en Supabase Auth, copia sus UUID al bloque inicial del SQL y ejecútalo en SQL Editor. El script valida que no sobrescribe perfiles existentes y evita duplicar sus datos de ejemplo. Incluye ejemplos comentados de pruebas SQL por rol.
+
+APIs Edge adicionales:
+
+- `crear-usuario-incidentapp`: `POST` autenticado con JWT de sesión y JSON `{ "nombre": "...", "correo": "...", "password": "...", "rol": "TECNICO", "empresa_id": "<uuid>", "sucursal_id": "<uuid>", "activo": true }`. Acepta `ADMIN_EMPRESA`, `TECNICO` o `EMPLEADO`; nunca crea `ADMIN_GLOBAL`. El administrador de empresa solo puede crear técnicos/empleados dentro de su sucursal. Responde `{ "id": "<uuid-auth>" }`. No vincula silenciosamente una cuenta Auth preexistente.
+- `enviar-push-incidentes`: `POST` server-to-server sin body. Procesa hasta 100 notificaciones pendientes por ejecución. Requiere el header `x-cron-secret`; una ejecución programada debe repetirlo hasta vaciar la cola. Responde `{ "procesadas": n, "entregadas": n, "pendientes": n }`.
+
+Despliegue:
+
+```powershell
+supabase functions deploy crear-usuario-incidentapp --project-ref gudmhcdznkgtxqwwvzpw
+supabase functions deploy enviar-push-incidentes --project-ref gudmhcdznkgtxqwwvzpw
+supabase secrets set FIREBASE_SERVICE_ACCOUNT_JSON='<JSON de cuenta de servicio Firebase>' INCIDENT_PUSH_CRON_SECRET='<secreto aleatorio largo>'
+```
+
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` son variables de entorno del runtime Supabase; nunca las incluyas en Android o en el código fuente. `FIREBASE_SERVICE_ACCOUNT_JSON` y `INCIDENT_PUSH_CRON_SECRET` son secretos del servidor. La función push tiene `verify_jwt = false` porque autentica el `x-cron-secret` por sí misma; protege ese secreto y no lo envíes desde la app móvil.
 
 Las lecturas de empresas, sucursales, usuarios, activos, incidentes e historial usan RLS. Las fotos son privadas: inserta primero su metadata en `inc_fotos_incidente` con una ruta `<incidente_uuid>/<archivo>`, y después sube el archivo a `incidente-fotos` con esa ruta. El servidor limita cada incidente a dos fotos.
 

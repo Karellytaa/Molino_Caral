@@ -11,3 +11,9 @@ verify_jwt = false
 
 [functions.incident-send-push]
 verify_jwt = false
+
+[functions.enviar-push-incidentes]
+verify_jwt = false
+
+[functions.crear-usuario-incidentapp]
+verify_jwt = false
