@@ -2,8 +2,8 @@
 --
 -- Antes de ejecutar:
 -- 1. Crea cuatro usuarios de prueba en Supabase Auth (email/contraseña).
--- 2. Copia sus UUID desde Authentication > Users y reemplaza los cuatro NULL
---    que aparecen abajo. No pongas contraseñas en este archivo.
+-- 2. Verifica que los UUID configurados abajo correspondan a esos usuarios.
+--    No pongas contraseñas en este archivo.
 -- 3. Este script usa la empresa "Molino CARAL" y la sucursal activa
 --    "Sede Chongoyape", sembradas por la migración 13.
 --
@@ -14,10 +14,10 @@ BEGIN;
 
 DO $$
 DECLARE
-  v_admin_global_id UUID := NULL; -- Reemplazar por el UUID de Auth.
-  v_admin_empresa_id UUID := NULL; -- Reemplazar por el UUID de Auth.
-  v_tecnico_id UUID := NULL; -- Reemplazar por el UUID de Auth.
-  v_empleado_id UUID := NULL; -- Reemplazar por el UUID de Auth.
+  v_admin_global_id UUID := '7a961f26-2312-4972-9261-819252be3ca3'; -- karecuenta01@gmail.com
+  v_admin_empresa_id UUID := '36e34bd6-ecd0-45a5-9e5d-e62e7341b645'; -- asd@gmail.com
+  v_tecnico_id UUID := '83758c42-36e4-4ece-b14e-8b8512f4151f'; -- cristydiaz@gmail.com
+  v_empleado_id UUID := '4f900221-caa8-40d7-a90c-dd435759117b'; -- jhon@gmail.com
   v_admin_global_email TEXT;
   v_admin_empresa_email TEXT;
   v_tecnico_email TEXT;
@@ -25,13 +25,14 @@ DECLARE
   v_empresa_id UUID;
   v_sucursal_id UUID;
   v_activo_id UUID;
+  v_perfiles_incompatibles TEXT;
 BEGIN
   IF v_admin_global_id IS NULL
      OR v_admin_empresa_id IS NULL
      OR v_tecnico_id IS NULL
      OR v_empleado_id IS NULL THEN
     RAISE EXCEPTION
-      'Reemplaza los cuatro UUID NULL con UUID de usuarios creados previamente en Supabase Auth.';
+       'Configura los cuatro UUID con usuarios creados previamente en Supabase Auth.';
   END IF;
 
   IF v_admin_global_id IN (v_admin_empresa_id, v_tecnico_id, v_empleado_id)
@@ -86,25 +87,44 @@ BEGIN
     (v_empleado_id, v_empresa_id, v_sucursal_id, 'Prueba Empleado', v_empleado_email, 'EMPLEADO', TRUE)
   ON CONFLICT (id) DO NOTHING;
 
-  IF EXISTS (
-    SELECT 1
+  SELECT string_agg(
+    format(
+      '%s: rol esperado %s, actual %s; empresa esperada %s, actual %s; sucursal esperada %s, actual %s; activo actual %s',
+      esperado.correo,
+      esperado.rol,
+      COALESCE(u.rol, '<sin perfil>'),
+      COALESCE(esperado.empresa_id::TEXT, 'NULL'),
+      COALESCE(u.empresa_id::TEXT, 'NULL'),
+      COALESCE(esperado.sucursal_id::TEXT, 'NULL'),
+      COALESCE(u.sucursal_id::TEXT, 'NULL'),
+      COALESCE(u.activo::TEXT, '<sin perfil>')
+    ),
+    E'\n'
+  )
+  INTO v_perfiles_incompatibles
+  FROM (
+    SELECT *
     FROM (
       VALUES
         (v_admin_global_id, 'ADMIN_GLOBAL'::TEXT, NULL::UUID, NULL::UUID, v_admin_global_email),
         (v_admin_empresa_id, 'ADMIN_EMPRESA'::TEXT, v_empresa_id, v_sucursal_id, v_admin_empresa_email),
         (v_tecnico_id, 'TECNICO'::TEXT, v_empresa_id, v_sucursal_id, v_tecnico_email),
         (v_empleado_id, 'EMPLEADO'::TEXT, v_empresa_id, v_sucursal_id, v_empleado_email)
-    ) AS esperado(id, rol, empresa_id, sucursal_id, correo)
-    LEFT JOIN public.inc_usuarios u ON u.id = esperado.id
-    WHERE u.id IS NULL
-       OR u.rol <> esperado.rol
-       OR u.empresa_id IS DISTINCT FROM esperado.empresa_id
-       OR u.sucursal_id IS DISTINCT FROM esperado.sucursal_id
-       OR u.correo <> esperado.correo
-       OR NOT u.activo
-  ) THEN
+    ) AS valores(id, rol, empresa_id, sucursal_id, correo)
+  ) AS esperado
+  LEFT JOIN public.inc_usuarios u ON u.id = esperado.id
+  WHERE u.id IS NULL
+     OR u.rol <> esperado.rol
+     OR u.empresa_id IS DISTINCT FROM esperado.empresa_id
+     OR u.sucursal_id IS DISTINCT FROM esperado.sucursal_id
+     OR u.correo <> esperado.correo
+     OR NOT u.activo;
+
+  IF v_perfiles_incompatibles IS NOT NULL THEN
     RAISE EXCEPTION
-      'Una cuenta de prueba ya tenía un perfil móvil incompatible; no se modificó ese perfil.';
+      'Una cuenta de prueba ya tenía un perfil móvil incompatible; no se modificó ese perfil.'
+      USING DETAIL = v_perfiles_incompatibles,
+            HINT = 'Usa una cuenta sin perfil móvil o revisa manualmente si corresponde cambiar su perfil.';
   END IF;
 
   INSERT INTO public.inc_activos_ti (
