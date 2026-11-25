@@ -98,6 +98,8 @@ Cualquier usuario móvil activo puede reportar. Para `ADMIN_GLOBAL`, la empresa 
 
 Aplica `../migrations/24_incidentapp_app_completa.sql` después de las migraciones 01–23. Agrega las vistas `inc_v_incidentes` y `inc_v_ubicaciones_tecnicos`, el detalle JSON `inc_obtener_incidente_detalle`, estadísticas administrativas `inc_estadisticas_admin`, cambio de prioridad `inc_cambiar_prioridad` y marcado de notificaciones `inc_marcar_notificaciones_leidas`. También amplía `inc_perfil_usuario_actual()` con `rol`, `empresa_nombre` y `sucursal_nombre`, y habilita Realtime para incidentes y notificaciones. El detalle y las vistas aplican las políticas RLS y los helpers de autorización existentes. `inc_cambiar_estado` ya desactiva el envío de ubicación al finalizar; no se reemplaza.
 
+El menú del ERP incluye **Activos TI** para cuentas con un perfil IncidentApp activo. Consulta, registro y cambios de estado usan `inc_activos_ti` y las políticas RLS de las migraciones 13–14: `ADMIN_GLOBAL` y `ADMIN_EMPRESA` pueden administrar las sucursales autorizadas; los demás roles consultan los activos de su alcance. El código QR se genera y se imprime en el navegador; no se requiere otra migración.
+
 `../migrations/25_incidentapp_datos_prueba.sql` es opcional: crea datos de QA para un usuario de cada rol y varios incidentes. Crea antes las cuatro cuentas en Supabase Auth, copia sus UUID al bloque inicial del SQL y ejecútalo en SQL Editor. El script valida que no sobrescribe perfiles existentes y evita duplicar sus datos de ejemplo. Incluye ejemplos comentados de pruebas SQL por rol.
 
 APIs Edge adicionales:

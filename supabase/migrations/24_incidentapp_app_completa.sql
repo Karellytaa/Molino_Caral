@@ -38,6 +38,7 @@ AS $$
     );
 $$;
 
+
 REVOKE ALL ON FUNCTION public.inc_nombre_usuario_incidente(UUID, UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.inc_nombre_usuario_incidente(UUID, UUID) TO authenticated;
 

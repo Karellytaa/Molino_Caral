@@ -25,6 +25,10 @@ const paginas: Record<string, { titulo: string; descripcion: string }> = {
   ACOPIO: { titulo: 'Acopio', descripcion: 'Gestiona la recepción y los lotes de arroz cáscara.' },
   PRODUCCION: { titulo: 'Gestión de producción', descripcion: 'Gestiona lotes, procesamiento, salidas y rendimiento del molino.' },
   INVENTARIO: { titulo: 'Inventario', descripcion: 'Controla existencias, movimientos y ubicaciones.' },
+  ACTIVOS_TI: {
+    titulo: 'Activos TI',
+    descripcion: 'Administra equipos, consulta sus códigos QR e imprime etiquetas por sucursal.',
+  },
   COMERCIALIZACION: { titulo: 'Comercialización', descripcion: 'Gestiona pedidos, ventas y atención comercial.' },
   FINANZAS_COBRANZA: { titulo: 'Finanzas y Cobranza', descripcion: 'Consulta cartera, cobros y saldos pendientes.' },
   PLANILLAS: { titulo: 'Gestión de planillas', descripcion: 'Administra la información laboral y salarial del personal del molino.' },

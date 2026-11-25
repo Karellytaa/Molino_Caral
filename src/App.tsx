@@ -9,6 +9,7 @@ import { Catalogos } from './components/Catalogos';
 import { Acopio } from './components/Acopio';
 import { Produccion } from './components/Produccion';
 import { Inventario } from './components/Inventario';
+import { ActivosTI } from './components/ActivosTI';
 import { Comercializacion } from './components/Comercializacion';
 import { FinanzasCobranza } from './components/FinanzasCobranza';
 import { Planillas } from './components/Planillas';
@@ -47,6 +48,7 @@ const permisosVista: Record<string, RolCodigo[]> = {
   ACOPIO: ['operario', 'gerente_operaciones', 'gerente_general'],
   PRODUCCION: ['operario', 'gerente_operaciones', 'gerente_general'],
   INVENTARIO: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'],
+  ACTIVOS_TI: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
   COMERCIALIZACION: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'],
   FINANZAS_COBRANZA: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'],
   PLANILLAS: ['gerente_finanzas', 'gerente_general'],
@@ -261,6 +263,7 @@ export default function App() {
         {interfazActiva === 'ACOPIO' && (puedeVerVista('ACOPIO', usuarioActual.roles) ? <Acopio usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'PRODUCCION' && (puedeVerVista('PRODUCCION', usuarioActual.roles) ? <Produccion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'INVENTARIO' && (puedeVerVista('INVENTARIO', usuarioActual.roles) ? <Inventario usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'ACTIVOS_TI' && (puedeVerVista('ACTIVOS_TI', usuarioActual.roles) ? <ActivosTI usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'COMERCIALIZACION' && (puedeVerVista('COMERCIALIZACION', usuarioActual.roles) ? <Comercializacion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'FINANZAS_COBRANZA' && (puedeVerVista('FINANZAS_COBRANZA', usuarioActual.roles) ? <FinanzasCobranza usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'SUBPRODUCTOS_DESPACHOS' && (puedeVerVista('SUBPRODUCTOS_DESPACHOS', usuarioActual.roles) ? <SubproductosDespachos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
@@ -273,7 +276,7 @@ export default function App() {
         {interfazActiva === 'REPORTES' && <Reportes usuarioActual={usuarioActual} />}
         {interfazActiva === 'PLANILLAS' && (puedeVerVista('PLANILLAS', usuarioActual.roles) ? <Planillas key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
 
-        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES', 'PLANILLAS'].includes(interfazActiva) && (
+        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'ACTIVOS_TI', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES', 'PLANILLAS'].includes(interfazActiva) && (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <h2 className="text-xl font-bold text-stone-900">Módulo en preparación</h2>
             <p className="mt-2 text-sm text-stone-600">
