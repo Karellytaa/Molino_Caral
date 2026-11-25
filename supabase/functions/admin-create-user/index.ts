@@ -24,6 +24,31 @@ function respuesta(body: unknown, status = 200) {
   });
 }
 
+function respuestaCreacion(perfil: any, roles: string[], usuarioMobile: any) {
+  return respuesta({
+    usuario: {
+      id: perfil.id,
+      email: perfil.email,
+      nombre_completo: perfil.nombre_completo,
+      dni: perfil.dni,
+      cargo: perfil.cargo,
+      telefono: perfil.telefono || '',
+      activo: perfil.activo,
+      roles,
+      creado_en: perfil.creado_en,
+      actualizado_en: perfil.actualizado_en,
+    },
+    usuario_incidentapp: {
+      id: usuarioMobile.id,
+      rol: usuarioMobile.rol,
+      empresa_id: usuarioMobile.empresa_id,
+      sucursal_id: usuarioMobile.sucursal_id,
+      activo: usuarioMobile.activo,
+      puede_gestionar_incidentes: usuarioMobile.puede_gestionar_incidentes,
+    },
+  });
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return respuesta({ error: 'Método no permitido.' }, 405);
@@ -45,6 +70,12 @@ Deno.serve(async (request) => {
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
   });
+  const eliminarCuentaCreada = async (userId: string) => {
+    const { error } = await adminClient.auth.admin.deleteUser(userId);
+    if (!error) return null;
+    console.error('No se pudo revertir la cuenta recién creada:', error.message);
+    return error.message;
+  };
 
   const { data: actorData, error: actorError } = await actorClient.auth.getUser();
   if (actorError || !actorData.user) return respuesta({ error: 'La sesión ya no es válida.' }, 401);
@@ -75,9 +106,23 @@ Deno.serve(async (request) => {
   const cargo = String(payload.cargo || '').trim();
   const telefono = String(payload.telefono || '').trim();
   const roles = Array.isArray(payload.roles) ? [...new Set(payload.roles)] : [];
+  const incidentApp = payload.incidentapp && typeof payload.incidentapp === 'object'
+    ? payload.incidentapp
+    : {};
+  const incidentAppActivo = incidentApp.activo !== false;
+  if (
+    incidentApp.puede_gestionar_incidentes !== undefined
+    && typeof incidentApp.puede_gestionar_incidentes !== 'boolean'
+  ) {
+    return respuesta({ error: 'El permiso para gestionar incidentes debe ser verdadero o falso.' }, 400);
+  }
+  const puedeGestionarIncidentes = incidentApp.puede_gestionar_incidentes === true;
+  const rolIncidentApp = String(incidentApp.rol || '').trim().toUpperCase();
+  const empresaIncidentAppId = String(incidentApp.empresa_id || '').trim();
+  const sucursalIncidentAppId = String(incidentApp.sucursal_id || '').trim();
 
-  if (!email || !password || password.length < 8 || nombre.length < 3 || !/^\d{8}$/.test(dni)) {
-    return respuesta({ error: 'Revisa nombre, DNI, correo y contraseña. La contraseña requiere 8 caracteres.' }, 400);
+  if (!email || password.length < 8 || password.length > 128 || nombre.length < 3 || !/^\d{8}$/.test(dni)) {
+    return respuesta({ error: 'Revisa nombre, DNI, correo y contraseña. La contraseña requiere entre 8 y 128 caracteres.' }, 400);
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !cargo || roles.length === 0) {
     return respuesta({ error: 'Completa el correo, cargo y al menos un rol.' }, 400);
@@ -85,13 +130,200 @@ Deno.serve(async (request) => {
   if (roles.some((rol) => !rolesPermitidos.has(rol))) {
     return respuesta({ error: 'Uno de los roles seleccionados no es válido.' }, 400);
   }
+  if (!['ADMIN_EMPRESA', 'EMPLEADO'].includes(rolIncidentApp)
+      || !empresaIncidentAppId || !sucursalIncidentAppId) {
+    return respuesta({ error: 'Selecciona un rol móvil disponible para un colaborador, una empresa y una sucursal activa. Los técnicos se registran desde el alta móvil exclusiva.' }, 400);
+  }
 
-  const { data: existente } = await adminClient
-    .from('perfiles')
-    .select('id')
-    .or(`email.eq.${email},dni.eq.${dni}`)
+  const { data: actorMobile, error: actorMobileError } = await actorClient
+    .from('inc_usuarios')
+    .select('rol, empresa_id, sucursal_id, activo')
+    .eq('id', actorData.user.id)
     .maybeSingle();
-  if (existente) return respuesta({ error: 'Ya existe un colaborador con ese correo o DNI.' }, 409);
+  if (actorMobileError) {
+    console.error('No se pudo validar el rol móvil del actor:', actorMobileError.message);
+    return respuesta({ error: 'No se pudo validar el permiso para crear el usuario móvil.' }, 500);
+  }
+  if (!actorMobile?.activo || !['ADMIN_GLOBAL', 'ADMIN_EMPRESA'].includes(actorMobile.rol)) {
+    return respuesta({ error: 'Además de Gerencia General, necesitas un rol administrador activo de IncidentApp para crear colaboradores.' }, 403);
+  }
+  if (actorMobile.rol === 'ADMIN_EMPRESA'
+      && (rolIncidentApp === 'ADMIN_EMPRESA'
+        || empresaIncidentAppId !== actorMobile.empresa_id
+        || sucursalIncidentAppId !== actorMobile.sucursal_id)) {
+    return respuesta({ error: 'Un administrador de empresa solo puede crear empleados o técnicos de su sucursal.' }, 403);
+  }
+
+  const { data: empresaMobile, error: empresaMobileError } = await adminClient
+    .from('inc_empresas')
+    .select('id')
+    .eq('id', empresaIncidentAppId)
+    .eq('estado', 'Activa')
+    .maybeSingle();
+  if (empresaMobileError) {
+    console.error('No se pudo validar la empresa móvil:', empresaMobileError.message);
+    return respuesta({ error: 'No se pudo validar la empresa móvil seleccionada.' }, 500);
+  }
+  if (!empresaMobile) return respuesta({ error: 'La empresa móvil no existe o está inactiva.' }, 404);
+
+  const { data: sucursalMobile, error: sucursalMobileError } = await adminClient
+    .from('inc_sucursales')
+    .select('id')
+    .eq('id', sucursalIncidentAppId)
+    .eq('empresa_id', empresaIncidentAppId)
+    .eq('activa', true)
+    .maybeSingle();
+  if (sucursalMobileError) {
+    console.error('No se pudo validar la sucursal móvil:', sucursalMobileError.message);
+    return respuesta({ error: 'No se pudo validar la sucursal móvil seleccionada.' }, 500);
+  }
+  if (!sucursalMobile) return respuesta({ error: 'La sucursal móvil no existe o está inactiva.' }, 404);
+
+  const { data: rolesData, error: rolesError } = await adminClient
+    .from('roles')
+    .select('id, codigo')
+    .in('codigo', roles);
+  if (rolesError || !rolesData || rolesData.length !== roles.length) {
+    console.error('No se pudieron resolver los roles seleccionados:', rolesError?.message);
+    return respuesta({ error: 'No se pudieron resolver los roles seleccionados.' }, 400);
+  }
+
+  const [{ data: existentePorCorreo, error: correoError }, { data: existentePorDni, error: dniError }] = await Promise.all([
+    adminClient.from('perfiles').select('*').eq('email', email).maybeSingle(),
+    adminClient.from('perfiles').select('*').eq('dni', dni).maybeSingle(),
+  ]);
+  if (correoError || dniError) {
+    console.error('No se pudo comprobar si el colaborador ya existe:', correoError?.message || dniError?.message);
+    return respuesta({ error: 'No se pudo validar el correo y DNI del colaborador.' }, 500);
+  }
+
+  if (existentePorCorreo || existentePorDni) {
+    const perfilExistente = existentePorCorreo;
+    const coincidePerfil = perfilExistente
+      && existentePorDni?.id === perfilExistente.id
+      && perfilExistente.email === email
+      && perfilExistente.dni === dni
+      && perfilExistente.nombre_completo === nombre
+      && perfilExistente.cargo === cargo
+      && (perfilExistente.telefono || '') === telefono
+      && perfilExistente.activo === (payload.activo !== false);
+    if (!coincidePerfil) {
+      return respuesta({ error: 'Ya existe un colaborador con ese correo o DNI y sus datos no coinciden con este registro pendiente.' }, 409);
+    }
+
+    const verificationClient = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data: verifiedAccount, error: verificationError } = await verificationClient.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (verificationError || verifiedAccount.user?.id !== perfilExistente.id) {
+      return respuesta({ error: 'El colaborador ya existe. Para completar este registro parcial, vuelve a intentarlo con la contraseña original del alta.' }, 401);
+    }
+
+    const { data: roleAssignments, error: assignmentsError } = await adminClient
+      .from('usuario_roles')
+      .select('rol_id')
+      .eq('usuario_id', perfilExistente.id);
+    if (assignmentsError) {
+      console.error('No se pudieron consultar los roles del registro pendiente:', assignmentsError.message);
+      return respuesta({ error: 'No se pudieron verificar los roles del colaborador existente.' }, 500);
+    }
+    const { data: mobileExisting, error: mobileExistingError } = await adminClient
+      .from('inc_usuarios')
+      .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, puede_gestionar_incidentes')
+      .eq('correo', email)
+      .maybeSingle();
+    if (mobileExistingError) {
+      console.error('No se pudo consultar la cuenta IncidentApp pendiente:', mobileExistingError.message);
+      return respuesta({ error: 'No se pudo verificar la cuenta móvil del colaborador.' }, 500);
+    }
+    if (mobileExisting && (
+      mobileExisting.id !== perfilExistente.id
+      || mobileExisting.empresa_id !== empresaIncidentAppId
+      || mobileExisting.sucursal_id !== sucursalIncidentAppId
+      || mobileExisting.nombre !== nombre
+      || mobileExisting.rol !== rolIncidentApp
+    )) {
+      return respuesta({ error: 'El correo ya está asociado a una cuenta móvil con datos distintos. No se modificó esa cuenta.' }, 409);
+    }
+
+    const assignedRoleIds = new Set((roleAssignments || []).map((assignment) => assignment.rol_id));
+    if ([...assignedRoleIds].some((roleId) => !rolesData.some((role) => role.id === roleId))) {
+      return respuesta({ error: 'El colaborador existente tiene roles distintos a los seleccionados. No se modificó su cuenta.' }, 409);
+    }
+    const rolesFaltantes = rolesData.filter((role) => !assignedRoleIds.has(role.id));
+    if (rolesFaltantes.length > 0) {
+      const { error: completarRolesError } = await adminClient.from('usuario_roles').insert(
+        rolesFaltantes.map((role) => ({
+          usuario_id: perfilExistente.id,
+          rol_id: role.id,
+          asignado_por: actorData.user.id,
+        }))
+      );
+      if (completarRolesError) {
+        console.error('No se pudieron completar los roles del registro pendiente:', completarRolesError.message);
+        return respuesta({ error: `No se pudieron completar los roles del colaborador: ${completarRolesError.message}` }, 400);
+      }
+    }
+
+    let mobileAccount = mobileExisting;
+    if (mobileAccount && (
+      mobileAccount.activo !== incidentAppActivo
+      || mobileAccount.puede_gestionar_incidentes !== puedeGestionarIncidentes
+    )) {
+      const { data: updatedMobile, error: mobileUpdateError } = await adminClient
+        .from('inc_usuarios')
+        .update({
+          activo: incidentAppActivo,
+          puede_gestionar_incidentes: puedeGestionarIncidentes,
+          actualizado_en: new Date().toISOString(),
+        })
+        .eq('id', perfilExistente.id)
+        .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, puede_gestionar_incidentes')
+        .single();
+      if (mobileUpdateError || !updatedMobile) {
+        console.error('No se pudo actualizar el estado móvil pendiente:', mobileUpdateError?.message);
+        return respuesta({ error: 'No se pudo actualizar el estado de la cuenta móvil.' }, 400);
+      }
+      mobileAccount = updatedMobile;
+    }
+    if (!mobileAccount) {
+      const { data: insertedMobile, error: mobileInsertError } = await adminClient
+        .from('inc_usuarios')
+        .insert({
+          id: perfilExistente.id,
+          empresa_id: empresaIncidentAppId,
+          sucursal_id: sucursalIncidentAppId,
+          nombre,
+          correo: email,
+          rol: rolIncidentApp,
+          activo: incidentAppActivo,
+          puede_gestionar_incidentes: puedeGestionarIncidentes,
+        })
+        .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, puede_gestionar_incidentes')
+        .single();
+      if (mobileInsertError || !insertedMobile) {
+        console.error('No se pudo completar la cuenta móvil pendiente:', mobileInsertError?.message);
+        return respuesta({ error: `No se pudo completar la cuenta móvil: ${mobileInsertError?.message || 'respuesta vacía del servidor'}` }, 400);
+      }
+      mobileAccount = insertedMobile;
+    }
+
+    return respuestaCreacion(perfilExistente, roles, mobileAccount);
+  }
+
+  const { data: miembroMobile, error: miembroMobileError } = await adminClient
+    .from('inc_usuarios')
+    .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, puede_gestionar_incidentes')
+    .eq('correo', email)
+    .maybeSingle();
+  if (miembroMobileError) {
+    console.error('No se pudo comprobar el usuario móvil existente:', miembroMobileError.message);
+    return respuesta({ error: 'No se pudo validar el correo para IncidentApp.' }, 500);
+  }
+  if (miembroMobile) return respuesta({ error: 'El correo ya está registrado en IncidentApp.' }, 409);
 
   const { data: authDataNew, error: authError } = await adminClient.auth.admin.createUser({
     email,
@@ -114,18 +346,10 @@ Deno.serve(async (request) => {
     activo: payload.activo !== false,
   });
   if (perfilError) {
-    await adminClient.auth.admin.deleteUser(userId);
-    return respuesta({ error: `No se pudo crear el perfil: ${perfilError.message}` }, 400);
-  }
-
-  const { data: rolesData, error: rolesError } = await adminClient
-    .from('roles')
-    .select('id, codigo')
-    .in('codigo', roles);
-  if (rolesError || !rolesData || rolesData.length !== roles.length) {
-    await adminClient.from('perfiles').delete().eq('id', userId);
-    await adminClient.auth.admin.deleteUser(userId);
-    return respuesta({ error: 'No se pudieron resolver los roles seleccionados.' }, 400);
+    const errorLimpieza = await eliminarCuentaCreada(userId);
+    return respuesta({
+      error: `No se pudo crear el perfil: ${perfilError.message}${errorLimpieza ? ` Además, falló la limpieza de la cuenta: ${errorLimpieza}` : ''}`,
+    }, 400);
   }
 
   const { error: asignacionError } = await adminClient.from('usuario_roles').insert(
@@ -136,23 +360,45 @@ Deno.serve(async (request) => {
     }))
   );
   if (asignacionError) {
-    await adminClient.from('perfiles').delete().eq('id', userId);
-    await adminClient.auth.admin.deleteUser(userId);
-    return respuesta({ error: `No se pudieron asignar los roles: ${asignacionError.message}` }, 400);
+    const errorLimpieza = await eliminarCuentaCreada(userId);
+    return respuesta({
+      error: `No se pudieron asignar los roles: ${asignacionError.message}${errorLimpieza ? ` Además, falló la limpieza de la cuenta: ${errorLimpieza}` : ''}`,
+    }, 400);
   }
 
-  return respuesta({
-    usuario: {
-      id: userId,
-      email,
-      nombre_completo: nombre,
-      dni,
-      cargo,
-      telefono,
-      activo: payload.activo !== false,
-      roles,
-      creado_en: new Date().toISOString(),
-      actualizado_en: new Date().toISOString(),
-    },
+  const { error: mobileInsertError } = await adminClient.from('inc_usuarios').insert({
+    id: userId,
+    empresa_id: empresaIncidentAppId,
+    sucursal_id: sucursalIncidentAppId,
+    nombre,
+    correo: email,
+    rol: rolIncidentApp,
+    activo: incidentAppActivo,
+    puede_gestionar_incidentes: puedeGestionarIncidentes,
   });
+  if (mobileInsertError) {
+    const errorLimpieza = await eliminarCuentaCreada(userId);
+    console.error('No se pudo crear el perfil de IncidentApp:', mobileInsertError.message);
+    return respuesta({
+      error: `No se pudo crear el usuario móvil: ${mobileInsertError.message}${errorLimpieza ? ` Además, falló la limpieza de la cuenta: ${errorLimpieza}` : ''}`,
+    }, 400);
+  }
+
+  const { data: perfilCreado, error: perfilConsultadoError } = await adminClient
+    .from('perfiles')
+    .select('*')
+    .eq('id', userId)
+    .single();
+  if (perfilConsultadoError || !perfilCreado) {
+    return respuesta({ error: 'El colaborador se creó, pero no se pudo recuperar el perfil para confirmar el registro.' }, 500);
+  }
+  const { data: mobileCreado, error: mobileConsultadoError } = await adminClient
+    .from('inc_usuarios')
+    .select('id, empresa_id, sucursal_id, nombre, correo, rol, activo, puede_gestionar_incidentes')
+    .eq('id', userId)
+    .single();
+  if (mobileConsultadoError || !mobileCreado) {
+    return respuesta({ error: 'El perfil ERP se creó, pero no se pudo confirmar la cuenta móvil.' }, 500);
+  }
+  return respuestaCreacion(perfilCreado, roles, mobileCreado);
 });

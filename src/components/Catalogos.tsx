@@ -8,6 +8,7 @@ import {
 import { CatalogosERP } from '../lib/catalogos';
 import { PerfilUsuario } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
+import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface CatalogosProps {
   usuarioActual: PerfilUsuario;
@@ -122,8 +123,6 @@ const CONFIGURACIONES: ConfiguracionCatalogo[] = [
   },
 ];
 
-const PAGE_SIZE = 10;
-
 function mostrarValor(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   return String(value);
@@ -143,7 +142,6 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
   const [catalogoActivo, setCatalogoActivo] = useState<CatalogoCodigo>('variedades');
   const [busqueda, setBusqueda] = useState('');
   const [soloActivos, setSoloActivos] = useState(true);
-  const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
@@ -180,7 +178,6 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
   }, []);
 
   useEffect(() => {
-    setPagina(1);
     setBusqueda('');
   }, [catalogoActivo]);
 
@@ -196,8 +193,7 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
     });
   }, [busqueda, catalogoActivo, configuracion.tieneEstado, datos, soloActivos]);
 
-  const totalPaginas = Math.max(1, Math.ceil(registros.length / PAGE_SIZE));
-  const registrosPagina = registros.slice((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE);
+  const { pageRows, page, totalPages, totalRows, setPage } = useTablePagination(registros);
 
   const abrirNuevo = () => {
     setVariedadId(undefined);
@@ -323,7 +319,6 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
                 value={busqueda}
                 onChange={(event) => {
                   setBusqueda(event.target.value);
-                  setPagina(1);
                 }}
                 placeholder={`Buscar en ${configuracion.nombre.toLowerCase()}...`}
                 className="w-full min-h-[44px] pl-10 pr-3 rounded-xl border border-stone-300 bg-stone-50/60 text-sm text-stone-900 focus:bg-white focus:border-amber-700 focus:outline-none"
@@ -336,7 +331,6 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
                   checked={soloActivos}
                   onChange={(event) => {
                     setSoloActivos(event.target.checked);
-                    setPagina(1);
                   }}
                   className="accent-amber-700"
                 />
@@ -367,7 +361,7 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
               Reintentar
             </button>
           </div>
-        ) : registrosPagina.length === 0 ? (
+        ) : pageRows.length === 0 ? (
           <div className="p-12 text-center text-sm text-stone-500">No hay registros que coincidan con la búsqueda.</div>
         ) : (
           <>
@@ -381,7 +375,7 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-200">
-                  {registrosPagina.map((registro) => (
+                  {pageRows.map((registro) => (
                     <tr key={String(registro.id)} className="hover:bg-stone-50/70">
                       {configuracion.campos.map((campo) => (
                         <td key={campo.key} className="px-5 py-3.5 text-stone-700 max-w-xs">
@@ -409,14 +403,7 @@ export const Catalogos: React.FC<CatalogosProps> = ({ usuarioActual }) => {
                 </tbody>
               </table>
             </div>
-            <div className="px-5 py-3.5 border-t border-stone-200 flex items-center justify-between text-xs text-stone-500">
-              <span>{registros.length} registro(s)</span>
-              <div className="flex items-center gap-2">
-                <button type="button" disabled={pagina <= 1} onClick={() => setPagina((value) => value - 1)} className="px-3 py-1.5 rounded-lg border border-stone-300 disabled:opacity-40">Anterior</button>
-                <span>Página {pagina} de {totalPaginas}</span>
-                <button type="button" disabled={pagina >= totalPaginas} onClick={() => setPagina((value) => value + 1)} className="px-3 py-1.5 rounded-lg border border-stone-300 disabled:opacity-40">Siguiente</button>
-              </div>
-            </div>
+            <TablePagination page={page} totalPages={totalPages} totalRows={totalRows} onPageChange={setPage} />
           </>
         )}
       </section>

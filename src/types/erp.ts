@@ -56,6 +56,18 @@ export interface AvisoSistema {
   fecha: string;
 }
 
+export type TipoNotificacionIncidentApp = 'nuevo_incidente' | 'asignacion' | 'cambio_estado';
+
+export interface NotificacionHistorial {
+  id: string;
+  origen: 'ERP' | 'INCIDENTAPP';
+  tipo: TipoAviso | TipoNotificacionIncidentApp;
+  titulo: string;
+  mensaje: string;
+  leido: boolean;
+  fecha: string;
+}
+
 export interface DefinicionInterfaz {
   codigo: string; // Ej: 'IF-01', 'IF-02', 'IF-03'
   nombre: string;
@@ -100,4 +112,85 @@ export interface FormularioUsuarioInput {
   telefono: string;
   activo: boolean;
   roles: RolCodigo[];
+  incidentapp_activo?: boolean;
+  incidentapp_gestionar?: boolean;
+  puede_gestionar_incidentes?: boolean;
+  rol_incidentapp?: Exclude<RolIncidentApp, 'TECNICO'>;
+  empresa_id?: string;
+  sucursal_id?: string;
+}
+
+export type RolIncidentApp = 'ADMIN_GLOBAL' | 'ADMIN_EMPRESA' | 'TECNICO' | 'EMPLEADO';
+
+export interface CuentaColaboradorIncidentApp {
+  id: string;
+  empresa_id: string | null;
+  sucursal_id: string | null;
+  rol: RolIncidentApp;
+  activo: boolean;
+  puede_gestionar_incidentes: boolean;
+}
+
+export interface TecnicoIncidentApp {
+  id: string;
+  nombre: string;
+  correo: string;
+  empresa_id: string;
+  sucursal_id: string;
+  activo: boolean;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface EmpresaIncidentApp {
+  id: string;
+  nombre: string;
+}
+
+export interface SucursalIncidentApp {
+  id: string;
+  empresa_id: string;
+  nombre: string;
+}
+
+export interface FormularioTecnicoIncidentApp {
+  nombre: string;
+  correo: string;
+  password?: string;
+  empresa_id: string;
+  sucursal_id: string;
+  activo: boolean;
+}
+
+export interface EmpresaSedeIncidentApp {
+  id: string;
+  nombre: string;
+  estado: 'Activa' | 'Inactiva';
+}
+
+export interface SedeIncidentApp {
+  id: string;
+  empresa_id: string;
+  nombre: string;
+  direccion: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  activa: boolean;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface GestionSedesIncidentApp {
+  rol: 'ADMIN_GLOBAL' | 'ADMIN_EMPRESA';
+  empresas: EmpresaSedeIncidentApp[];
+  sedes: SedeIncidentApp[];
+}
+
+export interface GuardarSedeIncidentAppInput {
+  empresa_id: string;
+  nombre: string;
+  direccion: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  activa: boolean;
 }

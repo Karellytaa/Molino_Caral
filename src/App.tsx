@@ -7,13 +7,21 @@ import React, { useEffect, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { Catalogos } from './components/Catalogos';
 import { Acopio } from './components/Acopio';
+import { Produccion } from './components/Produccion';
+import { Inventario } from './components/Inventario';
+import { Comercializacion } from './components/Comercializacion';
+import { FinanzasCobranza } from './components/FinanzasCobranza';
+import { Planillas } from './components/Planillas';
+import { SubproductosDespachos } from './components/SubproductosDespachos';
+import { Notificaciones } from './components/Notificaciones';
+import { Reportes } from './components/Reportes';
 import { InicioERP } from './components/InicioERP';
 import { EncabezadoPagina } from './components/EncabezadoPagina';
 import { IF01Ingreso } from './components/IF01Ingreso';
 import { IF02UsuariosRoles } from './components/IF02UsuariosRoles';
 import { IF03Bitacora } from './components/IF03Bitacora';
+import { GestionSedes } from './components/GestionSedes';
 import { MapaInterfacesRol } from './components/MapaInterfacesRol';
-import { SqlMigrationsModal } from './components/SqlMigrationsModal';
 import {
   cerrarSesionERP,
   guardarUsuarioYRolesRPC,
@@ -30,7 +38,36 @@ import {
   FormularioUsuarioInput,
   PerfilUsuario,
 } from './types/erp';
-import { filtrarAvisosParaUsuario } from './utils/erpRules';
+import { filtrarAvisosParaUsuario, tienePermisoPorRoles } from './utils/erpRules';
+import { RolCodigo } from './types/erp';
+
+const permisosVista: Record<string, RolCodigo[]> = {
+  SEDES: ['gerente_general'],
+  CATALOGOS: ['gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+  ACOPIO: ['operario', 'gerente_operaciones', 'gerente_general'],
+  PRODUCCION: ['operario', 'gerente_operaciones', 'gerente_general'],
+  INVENTARIO: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'],
+  COMERCIALIZACION: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'],
+  FINANZAS_COBRANZA: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+  PLANILLAS: ['gerente_finanzas', 'gerente_general'],
+  SUBPRODUCTOS_DESPACHOS: ['operario', 'gerente_operaciones', 'gerente_finanzas', 'gerente_general'],
+};
+
+function VistaAccesoDenegado() {
+  return (
+    <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
+      <h2 className="text-xl font-bold text-red-900">Acceso no autorizado</h2>
+      <p className="mt-2 text-sm text-red-800">
+        Tu rol actual no tiene permisos para consultar este módulo.
+      </p>
+    </div>
+  );
+}
+
+function puedeVerVista(interfaz: string, roles: RolCodigo[]): boolean {
+  const requeridos = permisosVista[interfaz];
+  return !requeridos || tienePermisoPorRoles(roles, requeridos);
+}
 
 export default function App() {
   const [usuarioActual, setUsuarioActual] = useState<PerfilUsuario | null>(null);
@@ -39,7 +76,6 @@ export default function App() {
   const [bitacora, setBitacora] = useState<EntradaBitacora[]>([]);
   const [avisos, setAvisos] = useState<AvisoSistema[]>([]);
   const [interfazActiva, setInterfazActiva] = useState<string>('CATALOGOS');
-  const [modalSQLAbierto, setModalSQLAbierto] = useState<boolean>(false);
   const [temaOscuro, setTemaOscuro] = useState<boolean>(() =>
     window.localStorage.getItem('molino-caral-tema') === 'oscuro'
   );
@@ -123,6 +159,12 @@ export default function App() {
     setAvisos(actualizados);
   };
 
+  const manejarEstadoAvisoERPActualizado = (avisoId: string, leido: boolean) => {
+    setAvisos((actuales) =>
+      actuales.map((aviso) => (aviso.id === avisoId ? { ...aviso, leido } : aviso))
+    );
+  };
+
   const manejarCerrarSesion = async () => {
     await cerrarSesionERP();
     setUsuarioActual(null);
@@ -202,6 +244,12 @@ export default function App() {
           />
         )}
 
+        {interfazActiva === 'SEDES' && (
+          puedeVerVista('SEDES', usuarioActual.roles)
+            ? <GestionSedes usuarioActual={usuarioActual} />
+            : <VistaAccesoDenegado />
+        )}
+
         {interfazActiva === 'MAPA-ROLES' && (
           <MapaInterfacesRol
             usuarioActual={usuarioActual}
@@ -209,10 +257,23 @@ export default function App() {
           />
         )}
 
-        {interfazActiva === 'CATALOGOS' && <Catalogos usuarioActual={usuarioActual} />}
-        {interfazActiva === 'ACOPIO' && <Acopio usuarioActual={usuarioActual} />}
+        {interfazActiva === 'CATALOGOS' && (puedeVerVista('CATALOGOS', usuarioActual.roles) ? <Catalogos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'ACOPIO' && (puedeVerVista('ACOPIO', usuarioActual.roles) ? <Acopio usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'PRODUCCION' && (puedeVerVista('PRODUCCION', usuarioActual.roles) ? <Produccion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'INVENTARIO' && (puedeVerVista('INVENTARIO', usuarioActual.roles) ? <Inventario usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'COMERCIALIZACION' && (puedeVerVista('COMERCIALIZACION', usuarioActual.roles) ? <Comercializacion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'FINANZAS_COBRANZA' && (puedeVerVista('FINANZAS_COBRANZA', usuarioActual.roles) ? <FinanzasCobranza usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'SUBPRODUCTOS_DESPACHOS' && (puedeVerVista('SUBPRODUCTOS_DESPACHOS', usuarioActual.roles) ? <SubproductosDespachos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'NOTIFICACIONES' && (
+          <Notificaciones
+            usuarioActual={usuarioActual}
+            onEstadoAvisoERPActualizado={manejarEstadoAvisoERPActualizado}
+          />
+        )}
+        {interfazActiva === 'REPORTES' && <Reportes usuarioActual={usuarioActual} />}
+        {interfazActiva === 'PLANILLAS' && (puedeVerVista('PLANILLAS', usuarioActual.roles) ? <Planillas key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
 
-        {!['INICIO', 'IF-02', 'IF-03', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO'].includes(interfazActiva) && (
+        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES', 'PLANILLAS'].includes(interfazActiva) && (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <h2 className="text-xl font-bold text-stone-900">Módulo en preparación</h2>
             <p className="mt-2 text-sm text-stone-600">
@@ -222,27 +283,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Pie de página sobrio con resumen de supuestos técnicos de Etapa 1 */}
-      <footer className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-4 border-t border-stone-200/80 text-xs text-stone-500 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-        <div>
-          ERP Ligero Molino Caral · Chongoyape, Lambayeque, Perú · Etapa 1
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setModalSQLAbierto(true)}
-            className="text-amber-800 font-semibold hover:underline"
-          >
-            Ver 6 Migraciones SQL y README
-          </button>
-        </div>
-      </footer>
-
-      {/* Modal con los 6 bloques numerados de SQL y el README */}
-      <SqlMigrationsModal
-        abierto={modalSQLAbierto}
-        onCerrar={() => setModalSQLAbierto(false)}
-      />
     </div>
   );
 }

@@ -1,0 +1,11 @@
+import { supabase } from './supabase';
+import type { ConfiguracionMes, ParametrosMes, EntradaAuto, ResultadoAuto, TipoBeneficio, EntradaBeneficio, ResultadoBeneficio, BeneficioGuardado } from '../types/planillaAutomatica';
+function cliente(){if(!supabase)throw new Error('Supabase no está configurado.');return supabase;}
+function fechaMes(mes:string){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes))throw new Error('Periodo inválido.');return mes+'-01';}
+export async function obtenerParametrosMes(mes:string){const {data,error}=await cliente().from('planilla_parametros_mes').select('*').eq('mes',fechaMes(mes)).maybeSingle();if(error)throw new Error(error.message);return data as ConfiguracionMes|null;}
+export async function guardarParametrosMes(mes:string,parametros:ParametrosMes,fuente:string){const {error}=await cliente().rpc('rpc_planilla_configurar_mes',{p_mes:fechaMes(mes),p_parametros:parametros,p_fuente:fuente});if(error)throw new Error(error.message);}
+export async function procesarAutomatico(mes:string,id:string,entrada:EntradaAuto,guardar=false,huella:string|null=null){const {data,error}=await cliente().rpc('rpc_planilla_proceso_auto',{p_mes:fechaMes(mes),p_contrato:id,p_entrada:entrada,p_guardar:guardar,p_huella:huella});if(error)throw new Error(error.message);return data as ResultadoAuto;}
+export async function calcularBeneficio(id:string,tipo:TipoBeneficio,corte:string,entrada:EntradaBeneficio,guardar=false,huella:string|null=null){const {data,error}=await cliente().rpc('rpc_planilla_beneficio',{p_contrato:id,p_tipo:tipo,p_corte:corte,p_entrada:entrada,p_guardar:guardar,p_huella:huella});if(error)throw new Error(error.message);return data as ResultadoBeneficio;}
+export async function listarBeneficios(){const filas:BeneficioGuardado[]=[];for(let i=0;;i+=200){const {data,error}=await cliente().from('planilla_beneficios').select('*').order('id').range(i,i+199);if(error)throw new Error(error.message);filas.push(...(data||[]) as BeneficioGuardado[]);if((data||[]).length<200)return filas;}}
+
+export async function obtenerParametrosAnteriores(mes:string){const {data,error}=await cliente().from('planilla_parametros_mes').select('*').lt('mes',fechaMes(mes)).order('mes',{ascending:false}).limit(1).maybeSingle();if(error)throw new Error(error.message);return data as ConfiguracionMes|null;}
