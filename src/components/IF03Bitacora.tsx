@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Eye, Lock, Search, ShieldCheck, X } from 'lucide-react';
 import { EntradaBitacora, PerfilUsuario } from '../types/erp';
 import {
@@ -7,6 +7,7 @@ import {
   obtenerCamposModificadosBitacora,
   tienePermisoPorRoles,
 } from '../utils/erpRules';
+import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface IF03BitacoraProps {
   usuarioActual: PerfilUsuario;
@@ -27,6 +28,30 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
   );
 
   const tieneAccesoRLS = tienePermisoPorRoles(usuarioActual.roles, ['gerente_general']);
+
+  const tablasDisponibles = useMemo(
+    () => Array.from(new Set(registrosBitacora.map((r) => r.tabla))).sort(),
+    [registrosBitacora]
+  );
+  const registrosFiltrados = useMemo(
+    () => filtrarBitacora(registrosBitacora, {
+      tabla: tablaFiltro,
+      accion: accionFiltro,
+      busqueda,
+    }),
+    [accionFiltro, busqueda, registrosBitacora, tablaFiltro]
+  );
+  const cambiosSeleccionado = useMemo(
+    () => registroSeleccionado
+      ? obtenerCamposModificadosBitacora(
+          registroSeleccionado.valor_anterior,
+          registroSeleccionado.valor_nuevo
+        )
+      : [],
+    [registroSeleccionado]
+  );
+  const paginaRegistros = useTablePagination(registrosFiltrados);
+  const paginaCambios = useTablePagination(cambiosSeleccionado);
 
   if (!tieneAccesoRLS) {
     return (
@@ -56,23 +81,6 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
       </div>
     );
   }
-
-  const tablasDisponibles = Array.from(
-    new Set(registrosBitacora.map((r) => r.tabla))
-  ).sort();
-
-  const registrosFiltrados = filtrarBitacora(registrosBitacora, {
-    tabla: tablaFiltro,
-    accion: accionFiltro,
-    busqueda,
-  });
-
-  const cambiosSeleccionado = registroSeleccionado
-    ? obtenerCamposModificadosBitacora(
-        registroSeleccionado.valor_anterior,
-        registroSeleccionado.valor_nuevo
-      )
-    : [];
 
   return (
     <div className="space-y-6">
@@ -170,7 +178,7 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
                   </td>
                 </tr>
               ) : (
-                registrosFiltrados.map((item) => (
+                paginaRegistros.pageRows.map((item) => (
                   <tr key={item.id} className="hover:bg-stone-50/80 transition-colors">
                     <td className="py-3.5 px-4 font-mono text-xs tabular-nums">
                       <div className="font-bold text-stone-900">#{item.id}</div>
@@ -221,11 +229,12 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
             </tbody>
           </table>
         </div>
+        <TablePagination page={paginaRegistros.page} totalPages={paginaRegistros.totalPages} totalRows={paginaRegistros.totalRows} onPageChange={paginaRegistros.setPage} />
       </div>
 
       {/* Tarjetas en Celular (<768px) */}
       <div className="md:hidden space-y-3">
-        {registrosFiltrados.map((item) => (
+        {paginaRegistros.pageRows.map((item) => (
           <div
             key={item.id}
             className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3"
@@ -254,6 +263,7 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
             </button>
           </div>
         ))}
+        <TablePagination page={paginaRegistros.page} totalPages={paginaRegistros.totalPages} totalRows={paginaRegistros.totalRows} onPageChange={paginaRegistros.setPage} />
       </div>
 
       {/* Modal Comparador de Valor Anterior y Valor Nuevo */}
@@ -299,7 +309,7 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-200">
-                  {cambiosSeleccionado.map((c) => (
+                  {paginaCambios.pageRows.map((c) => (
                     <tr
                       key={c.campo}
                       className={c.cambio ? 'bg-amber-50/60' : 'bg-white'}
@@ -314,6 +324,7 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
                 </tbody>
               </table>
             </div>
+            <TablePagination page={paginaCambios.page} totalPages={paginaCambios.totalPages} totalRows={paginaCambios.totalRows} onPageChange={paginaCambios.setPage} />
 
             <div className="flex justify-end">
               <button

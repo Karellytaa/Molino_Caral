@@ -9,6 +9,7 @@ import {
 } from '../lib/acopio';
 import { PerfilUsuario } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
+import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface AcopioProps {
   usuarioActual: PerfilUsuario;
@@ -131,6 +132,8 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
         .some((valor) => String(valor).toLowerCase().includes(consulta))
     );
   }, [busqueda, lotes]);
+  const paginaCotizaciones = useTablePagination(cotizaciones);
+  const paginaLotes = useTablePagination(filtrados);
 
   const guardar = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -217,14 +220,17 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
         {cotizaciones.length === 0 ? (
           <p className="mt-4 rounded-xl bg-stone-50 p-4 text-center text-sm text-stone-500">No hay cotizaciones registradas.</p>
         ) : (
+          <>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-3 py-2">Lote</th><th className="px-3 py-2">Precio/fanega</th><th className="px-3 py-2">Costo total</th><th className="px-3 py-2">Fecha</th></tr></thead>
               <tbody className="divide-y divide-stone-200">
-                {cotizaciones.map((cotizacion) => <tr key={cotizacion.id}><td className="px-3 py-3 font-mono text-xs text-stone-900">{cotizacion.lote?.codigo_lote || '—'}</td><td className="px-3 py-3 text-stone-700">S/ {Number(cotizacion.precio_fanega).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</td><td className="px-3 py-3 font-semibold text-stone-900">S/ {Number(cotizacion.costo_total).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</td><td className="px-3 py-3 text-stone-600">{new Date(cotizacion.fecha).toLocaleDateString('es-PE')}</td></tr>)}
+                {paginaCotizaciones.pageRows.map((cotizacion) => <tr key={cotizacion.id}><td className="px-3 py-3 font-mono text-xs text-stone-900">{cotizacion.lote?.codigo_lote || '—'}</td><td className="px-3 py-3 text-stone-700">S/ {Number(cotizacion.precio_fanega).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</td><td className="px-3 py-3 font-semibold text-stone-900">S/ {Number(cotizacion.costo_total).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</td><td className="px-3 py-3 text-stone-600">{new Date(cotizacion.fecha).toLocaleDateString('es-PE')}</td></tr>)}
               </tbody>
             </table>
           </div>
+          <TablePagination page={paginaCotizaciones.page} totalPages={paginaCotizaciones.totalPages} totalRows={paginaCotizaciones.totalRows} onPageChange={paginaCotizaciones.setPage} />
+          </>
         )}
       </section>
 
@@ -237,14 +243,17 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
           <button type="button" onClick={() => void cargar()} disabled={cargando} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-stone-300 px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />Actualizar</button>
         </div>
         {cargando ? <p className="p-10 text-center text-sm text-stone-500">Cargando recepciones reales...</p> : filtrados.length === 0 ? <p className="p-10 text-center text-sm text-stone-500">No hay recepciones registradas.</p> : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="bg-stone-50 text-xs font-semibold text-stone-600">              <tr><th className="px-4 py-3">Lote</th><th className="px-4 py-3">Agricultor</th><th className="px-4 py-3">Variedad</th><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Peso</th><th className="px-4 py-3">Parámetros</th><th className="px-4 py-3">Disponible</th></tr></thead>
               <tbody className="divide-y divide-stone-200">
-                {filtrados.map((lote) => <tr key={lote.id} className="hover:bg-stone-50/70"><td className="px-4 py-3.5 font-mono text-xs font-semibold text-stone-900">{lote.codigo_lote}</td><td className="px-4 py-3.5 text-stone-700">{lote.agricultor?.nombre || '—'}</td><td className="px-4 py-3.5 text-stone-700">{lote.variedad?.nombre || '—'}</td><td className="px-4 py-3.5 text-stone-600">{lote.fecha}</td><td className="px-4 py-3.5 font-semibold text-stone-900">{lote.kg.toLocaleString('es-PE')} kg · {lote.sacos} sacos</td><td className="px-4 py-3.5 text-xs text-stone-600">{lote.humedad_pct}% humedad · {lote.rend_integral_pct}% integral · {lote.rend_blanco_pct}% blanco</td><td className="px-4 py-3.5 font-semibold text-emerald-700">{lote.kg_disponibles.toLocaleString('es-PE')} kg</td></tr>)}
+                {paginaLotes.pageRows.map((lote) => <tr key={lote.id} className="hover:bg-stone-50/70"><td className="px-4 py-3.5 font-mono text-xs font-semibold text-stone-900">{lote.codigo_lote}</td><td className="px-4 py-3.5 text-stone-700">{lote.agricultor?.nombre || '—'}</td><td className="px-4 py-3.5 text-stone-700">{lote.variedad?.nombre || '—'}</td><td className="px-4 py-3.5 text-stone-600">{lote.fecha}</td><td className="px-4 py-3.5 font-semibold text-stone-900">{lote.kg.toLocaleString('es-PE')} kg · {lote.sacos} sacos</td><td className="px-4 py-3.5 text-xs text-stone-600">{lote.humedad_pct}% humedad · {lote.rend_integral_pct}% integral · {lote.rend_blanco_pct}% blanco</td><td className="px-4 py-3.5 font-semibold text-emerald-700">{lote.kg_disponibles.toLocaleString('es-PE')} kg</td></tr>)}
               </tbody>
             </table>
           </div>
+          <TablePagination page={paginaLotes.page} totalPages={paginaLotes.totalPages} totalRows={paginaLotes.totalRows} onPageChange={paginaLotes.setPage} />
+          </>
         )}
       </section>
 

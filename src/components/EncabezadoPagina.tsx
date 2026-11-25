@@ -5,6 +5,10 @@ interface EncabezadoPaginaProps {
 }
 
 const paginas: Record<string, { titulo: string; descripcion: string }> = {
+  SEDES: {
+    titulo: 'Gestión de sedes',
+    descripcion: 'Administra las sucursales y ubicaciones utilizadas por IncidentApp.',
+  },
   'IF-02': {
     titulo: 'Usuarios y roles',
     descripcion: 'Administra colaboradores, estados de cuenta y permisos del sistema.',
@@ -19,10 +23,11 @@ const paginas: Record<string, { titulo: string; descripcion: string }> = {
       'Administra la información base de agricultores, clientes, productos y otros registros del molino.',
   },
   ACOPIO: { titulo: 'Acopio', descripcion: 'Gestiona la recepción y los lotes de arroz cáscara.' },
-  PRODUCCION: { titulo: 'Producción', descripcion: 'Consulta los procesos y resultados de producción.' },
+  PRODUCCION: { titulo: 'Gestión de producción', descripcion: 'Gestiona lotes, procesamiento, salidas y rendimiento del molino.' },
   INVENTARIO: { titulo: 'Inventario', descripcion: 'Controla existencias, movimientos y ubicaciones.' },
   COMERCIALIZACION: { titulo: 'Comercialización', descripcion: 'Gestiona pedidos, ventas y atención comercial.' },
   FINANZAS_COBRANZA: { titulo: 'Finanzas y Cobranza', descripcion: 'Consulta cartera, cobros y saldos pendientes.' },
+  PLANILLAS: { titulo: 'Gestión de planillas', descripcion: 'Administra la información laboral y salarial del personal del molino.' },
   SUBPRODUCTOS_DESPACHOS: {
     titulo: 'Subproductos y Despachos',
     descripcion: 'Consulta subproductos y seguimiento de despachos.',

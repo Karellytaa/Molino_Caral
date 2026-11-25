@@ -9,6 +9,7 @@ import {
   Home,
   Landmark,
   LogOut,
+  MapPin,
   Menu,
   Moon,
   Package,
@@ -19,8 +20,8 @@ import {
   Truck,
   Users,
 } from 'lucide-react';
-import { AvisoSistema, PerfilUsuario } from '../types/erp';
-import { formatearFechaPeru } from '../utils/erpRules';
+import { AvisoSistema, PerfilUsuario, RolCodigo } from '../types/erp';
+import { formatearFechaPeru, tienePermisoPorRoles } from '../utils/erpRules';
 
 interface TopBarProps {
   usuarioActual: PerfilUsuario;
@@ -46,27 +47,39 @@ const ETIQUETAS_ROL: Record<string, string> = {
 const gruposEnlaces = [
   {
     titulo: 'Principal',
-    enlaces: [{ codigo: 'INICIO', etiqueta: 'Inicio', icono: Home }],
+    enlaces: [{
+      codigo: 'INICIO',
+      etiqueta: 'Inicio',
+      icono: Home,
+      rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+    }],
   },
   {
     titulo: 'Operaciones',
     enlaces: [
-      { codigo: 'CATALOGOS', etiqueta: 'Catálogos', icono: BookOpen },
-      { codigo: 'ACOPIO', etiqueta: 'Acopio', icono: Sprout },
-      { codigo: 'PRODUCCION', etiqueta: 'Producción', icono: Factory },
-      { codigo: 'INVENTARIO', etiqueta: 'Inventario', icono: Package },
-      { codigo: 'COMERCIALIZACION', etiqueta: 'Comercialización', icono: ShoppingCart },
-      { codigo: 'FINANZAS_COBRANZA', etiqueta: 'Finanzas y Cobranza', icono: Landmark },
-      { codigo: 'SUBPRODUCTOS_DESPACHOS', etiqueta: 'Subproductos y Despachos', icono: Truck },
+      { codigo: 'CATALOGOS', etiqueta: 'Catálogos', icono: BookOpen, rolesPermitidos: ['gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
+      { codigo: 'ACOPIO', etiqueta: 'Acopio', icono: Sprout, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general'] },
+      { codigo: 'PRODUCCION', etiqueta: 'Producción', icono: Factory, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general'] },
+      { codigo: 'INVENTARIO', etiqueta: 'Inventario', icono: Package, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'] },
+      { codigo: 'COMERCIALIZACION', etiqueta: 'Comercialización', icono: ShoppingCart, rolesPermitidos: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'] },
+      { codigo: 'FINANZAS_COBRANZA', etiqueta: 'Finanzas y Cobranza', icono: Landmark, rolesPermitidos: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
+      { codigo: 'SUBPRODUCTOS_DESPACHOS', etiqueta: 'Subproductos y Despachos', icono: Truck, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_finanzas', 'gerente_general'] },
+    ],
+  },
+  {
+    titulo: 'Recursos humanos',
+    enlaces: [
+      { codigo: 'PLANILLAS', etiqueta: 'Planillas', icono: ReceiptText, rolesPermitidos: ['gerente_finanzas', 'gerente_general'] },
     ],
   },
   {
     titulo: 'Administración',
     enlaces: [
-      { codigo: 'IF-02', etiqueta: 'Usuarios y Roles', icono: Users },
-      { codigo: 'IF-03', etiqueta: 'Bitácora', icono: ClipboardList },
-      { codigo: 'NOTIFICACIONES', etiqueta: 'Notificaciones', icono: ReceiptText },
-      { codigo: 'REPORTES', etiqueta: 'Reportes', icono: FileBarChart },
+      { codigo: 'IF-02', etiqueta: 'Usuarios y Roles', icono: Users, rolesPermitidos: ['gerente_general'] },
+      { codigo: 'SEDES', etiqueta: 'Sedes', icono: MapPin, rolesPermitidos: ['gerente_general'] },
+      { codigo: 'IF-03', etiqueta: 'Bitácora', icono: ClipboardList, rolesPermitidos: ['gerente_general'] },
+      { codigo: 'NOTIFICACIONES', etiqueta: 'Notificaciones', icono: ReceiptText, rolesPermitidos: ['gerente_general'] },
+      { codigo: 'REPORTES', etiqueta: 'Reportes', icono: FileBarChart, rolesPermitidos: ['gerente_general'] },
     ],
     rolesPermitidos: ['gerente_general'],
   },
@@ -87,13 +100,23 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [avisosAbierto, setAvisosAbierto] = useState(false);
   const noLeidos = avisosUsuario.filter((aviso) => !aviso.leido);
   const roles = usuarioActual.roles.map((rol) => ETIQUETAS_ROL[rol] || rol).join(' + ');
-  const gruposVisibles = gruposEnlaces.filter(
-    (grupo) =>
-      !grupo.rolesPermitidos ||
-      grupo.rolesPermitidos.some((rol) =>
-        usuarioActual.roles.includes(rol as PerfilUsuario['roles'][number])
-      )
-  );
+  const gruposVisibles = gruposEnlaces
+    .map((grupo) => ({
+      ...grupo,
+      enlaces: grupo.enlaces.filter(
+        (enlace) =>
+          !enlace.rolesPermitidos ||
+          tienePermisoPorRoles(usuarioActual.roles, enlace.rolesPermitidos as RolCodigo[])
+      ),
+    }))
+    .filter(
+      (grupo) =>
+        (!grupo.rolesPermitidos ||
+          grupo.rolesPermitidos.some((rol) =>
+            usuarioActual.roles.includes(rol as PerfilUsuario['roles'][number])
+          )) &&
+        grupo.enlaces.length > 0
+    );
   const iniciales = usuarioActual.nombre_completo
     .split(/\s+/)
     .filter(Boolean)
@@ -121,7 +144,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           type="button"
-          onClick={() => navegar('CATALOGOS')}
+          onClick={() => navegar('INICIO')}
           className="flex shrink-0 items-center gap-3"
         >
           <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#f4b82e] text-sm font-extrabold text-[#26342c]">

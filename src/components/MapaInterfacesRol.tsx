@@ -1,4 +1,4 @@
-// Mapa y menú dinámico de las 34 interfaces según los roles sumados del usuario (Etapa 1a)
+// Mapa y menú dinámico de las interfaces según los roles sumados del usuario (Etapa 1a)
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, Clock, Shield } from 'lucide-react';
 import { CATALOGO_INTERFACES } from '../data/seedData';
@@ -47,9 +47,9 @@ export const MapaInterfacesRol: React.FC<MapaInterfacesRolProps> = ({
               </strong>
               . Este colaborador tiene acceso a{' '}
               <strong className="font-mono text-amber-800">
-                {interfacesDelUsuario.length} de las 34 interfaces
+                {interfacesDelUsuario.length} de las {CATALOGO_INTERFACES.length} interfaces
               </strong>{' '}
-              del ERP. Las interfaces IF-01, IF-02 e IF-03 corresponden a la Etapa 1 actual.
+              del ERP. Las interfaces IF-01, IF-02, IF-03 y SEDES están habilitadas.
             </p>
           </div>
 
@@ -74,7 +74,7 @@ export const MapaInterfacesRol: React.FC<MapaInterfacesRolProps> = ({
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
-              Ver las 34 interfaces
+              Ver las {CATALOGO_INTERFACES.length} interfaces
             </button>
           </div>
         </div>

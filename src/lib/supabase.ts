@@ -8,10 +8,20 @@ import {
 } from '../data/seedData';
 import {
   AvisoSistema,
+  CuentaColaboradorIncidentApp,
+  EmpresaIncidentApp,
+  EmpresaSedeIncidentApp,
   EntradaBitacora,
+  FormularioTecnicoIncidentApp,
   FormularioUsuarioInput,
+  GestionSedesIncidentApp,
+  GuardarSedeIncidentAppInput,
+  NotificacionHistorial,
   PerfilUsuario,
   RolCodigo,
+  SedeIncidentApp,
+  SucursalIncidentApp,
+  TecnicoIncidentApp,
 } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
 
@@ -85,7 +95,7 @@ export function configurarSimulacionFalloRed(activo: boolean): void {
 function verificarConexionORechazar(): void {
   if (obtenerSimulacionFalloRed()) {
     throw new Error(
-      'Fallo de conexión con el servidor (Regla 17). No se perdió lo escrito en el formulario; verifica tu señal de internet y pulsa Reintentar.'
+      'Fallo de conexión con el servidor (Regla 17). No se perdió lo escrito en el formulario; verifica tu conexión.'
     );
   }
 }
@@ -294,15 +304,34 @@ export async function guardarUsuarioYRolesRPC(
   }
 
   if (supabase && input.id) {
-    const { error } = await supabase.rpc('rpc_actualizar_usuario_y_roles', {
+    const parametrosERP = {
       p_usuario_id: input.id,
       p_nombre_completo: input.nombre_completo,
       p_cargo: input.cargo,
       p_telefono: input.telefono,
       p_activo: input.activo,
       p_roles_codigos: input.roles,
-    });
-    if (error) throw new Error(`Error en RPC rpc_actualizar_usuario_y_roles: ${error.message}`);
+    };
+    if (input.incidentapp_gestionar) {
+      const { error } = await supabase.rpc('rpc_actualizar_usuario_y_roles_incidentapp_con_permisos', {
+        ...parametrosERP,
+        p_gestionar_incidentapp: true,
+        p_incidentapp_activo: input.incidentapp_activo === true,
+        p_rol_incidentapp: input.rol_incidentapp || null,
+        p_empresa_id: input.empresa_id || null,
+        p_sucursal_id: input.sucursal_id || null,
+        p_puede_gestionar_incidentes: input.puede_gestionar_incidentes === true,
+      });
+      if (error) {
+        const detalle = error.message.includes('rpc_actualizar_usuario_y_roles_incidentapp_con_permisos')
+          ? 'Aplica la migración 17 de permisos de gestión de incidentes en Supabase antes de guardar el acceso móvil.'
+          : error.message;
+        throw new Error(`No se pudo guardar el colaborador y su acceso móvil: ${detalle}`);
+      }
+    } else {
+      const { error } = await supabase.rpc('rpc_actualizar_usuario_y_roles', parametrosERP);
+      if (error) throw new Error(`Error en RPC rpc_actualizar_usuario_y_roles: ${error.message}`);
+    }
 
     const usuariosActualizados = await listarUsuariosERP();
     const actualizado = usuariosActualizados.find((usuario) => usuario.id === input.id);
@@ -323,18 +352,31 @@ export async function guardarUsuarioYRolesRPC(
         telefono: input.telefono.trim(),
         activo: input.activo,
         roles: input.roles,
+        incidentapp: {
+          rol: input.rol_incidentapp,
+          empresa_id: input.empresa_id,
+          sucursal_id: input.sucursal_id,
+          activo: input.incidentapp_activo !== false,
+          puede_gestionar_incidentes: input.puede_gestionar_incidentes === true,
+        },
       },
     });
     if (error) {
       let detalle = error.message;
       if ('context' in error && error.context instanceof Response) {
+        if (error.context.status === 404) {
+          detalle =
+            'La Edge Function admin-create-user no está desplegada en Supabase. El administrador debe desplegar la función actualizada.';
+        }
         const respuesta = await error.context.json().catch(() => null);
-        if (respuesta?.error) detalle = respuesta.error;
+        if (respuesta?.error && error.context.status !== 404) detalle = respuesta.error;
       }
       throw new Error(`No se pudo registrar el colaborador: ${detalle}`);
     }
-    if (!data?.usuario) {
-      throw new Error('El servidor no devolvió el colaborador registrado.');
+    if (!data?.usuario || !data?.usuario_incidentapp) {
+      throw new Error(
+        'El servidor no confirmó el alta conjunta del colaborador y su cuenta móvil. El administrador debe actualizar la Edge Function admin-create-user en Supabase.'
+      );
     }
     return data.usuario as PerfilUsuario;
   }
@@ -456,6 +498,197 @@ export async function guardarUsuarioYRolesRPC(
   }
 }
 
+export async function listarEmpresasIncidentApp(): Promise<EmpresaIncidentApp[]> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se pueden consultar las empresas móviles.');
+  }
+  const { data, error } = await supabase
+    .from('inc_empresas')
+    .select('id, nombre')
+    .eq('estado', 'Activa')
+    .order('nombre');
+  if (error) throw new Error(`No se pudieron cargar las empresas de IncidentApp: ${error.message}`);
+  return data || [];
+}
+
+export async function listarSucursalesIncidentApp(): Promise<SucursalIncidentApp[]> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se pueden consultar las sucursales móviles.');
+  }
+  const { data, error } = await supabase
+    .from('inc_sucursales')
+    .select('id, empresa_id, nombre')
+    .eq('activa', true)
+    .order('nombre');
+  if (error) throw new Error(`No se pudieron cargar las sucursales de IncidentApp: ${error.message}`);
+  return data || [];
+}
+
+export async function listarTecnicosIncidentApp(): Promise<TecnicoIncidentApp[]> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se pueden consultar los técnicos móviles.');
+  }
+  const { data, error } = await supabase
+    .from('inc_usuarios')
+    .select('id, nombre, correo, empresa_id, sucursal_id, activo, creado_en, actualizado_en')
+    .eq('rol', 'TECNICO')
+    .order('nombre');
+  if (error) {
+    throw new Error(`No se pudieron cargar los técnicos móviles: ${error.message}`);
+  }
+  return data || [];
+}
+
+export async function obtenerCuentaColaboradorIncidentApp(
+  usuarioId: string
+): Promise<CuentaColaboradorIncidentApp | null> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se puede consultar el acceso móvil.');
+  }
+  const { data, error } = await supabase
+    .from('inc_usuarios')
+    .select('id, empresa_id, sucursal_id, rol, activo, puede_gestionar_incidentes')
+    .eq('id', usuarioId)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`No se pudo consultar la cuenta de IncidentApp: ${error.message}`);
+  }
+  if (!data) return null;
+  if (data.rol === 'ADMIN_GLOBAL') {
+    if (data.empresa_id || data.sucursal_id) {
+      throw new Error('La cuenta móvil ADMIN_GLOBAL debe tener empresa y sucursal vacías.');
+    }
+  } else if (!['ADMIN_EMPRESA', 'EMPLEADO', 'TECNICO'].includes(data.rol)
+      || !data.empresa_id
+      || !data.sucursal_id) {
+    throw new Error('La cuenta móvil tiene una configuración que no se puede administrar desde este formulario.');
+  }
+  return {
+    id: data.id,
+    empresa_id: data.empresa_id,
+    sucursal_id: data.sucursal_id,
+    rol: data.rol as CuentaColaboradorIncidentApp['rol'],
+    activo: data.activo,
+    puede_gestionar_incidentes: data.puede_gestionar_incidentes,
+  };
+}
+
+export async function crearTecnicoIncidentApp(
+  input: FormularioTecnicoIncidentApp
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se puede crear el usuario móvil.');
+  }
+  const { error } = await supabase.functions.invoke('incident-create-user', {
+    body: {
+      nombre: input.nombre.trim(),
+      correo: input.correo.trim().toLowerCase(),
+      password: input.password || undefined,
+      rol: 'TECNICO',
+      empresa_id: input.empresa_id,
+      sucursal_id: input.sucursal_id,
+      activo: input.activo,
+    },
+  });
+  if (error) {
+    let detalle = error.message;
+    if ('context' in error && error.context instanceof Response) {
+      if (error.context.status === 404) {
+        detalle = 'La Edge Function incident-create-user no está desplegada en Supabase.';
+      }
+      const respuesta = await error.context.json().catch(() => null);
+      if (respuesta?.error && error.context.status !== 404) detalle = respuesta.error;
+    } else if (error.name === 'FunctionsFetchError') {
+      detalle =
+        'No se pudo conectar con incident-create-user. Verifica que la función esté desplegada en el proyecto Supabase configurado y que su preflight CORS esté habilitado.';
+    }
+    throw new Error(`No se pudo crear el usuario técnico móvil: ${detalle}`);
+  }
+}
+
+export async function obtenerGestionSedesIncidentApp(
+  usuarioId: string
+): Promise<GestionSedesIncidentApp> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se pueden consultar las sedes.');
+  }
+  const { data: actor, error: actorError } = await supabase
+    .from('inc_usuarios')
+    .select('rol, activo')
+    .eq('id', usuarioId)
+    .maybeSingle();
+  if (actorError) {
+    throw new Error(`No se pudo validar el acceso a Sedes: ${actorError.message}`);
+  }
+  if (!actor?.activo || !['ADMIN_GLOBAL', 'ADMIN_EMPRESA'].includes(actor.rol)) {
+    throw new Error('Para gestionar sedes, tu cuenta también necesita un rol administrador activo de IncidentApp.');
+  }
+
+  const [{ data: empresas, error: empresasError }, { data: sedes, error: sedesError }] = await Promise.all([
+    supabase.from('inc_empresas').select('id, nombre, estado').order('nombre'),
+    supabase
+      .from('inc_sucursales')
+      .select('id, empresa_id, nombre, direccion, latitud, longitud, activa, creado_en, actualizado_en')
+      .order('nombre'),
+  ]);
+  if (empresasError) throw new Error(`No se pudieron cargar las empresas: ${empresasError.message}`);
+  if (sedesError) throw new Error(`No se pudieron cargar las sedes: ${sedesError.message}`);
+
+  return {
+    rol: actor.rol,
+    empresas: (empresas || []) as EmpresaSedeIncidentApp[],
+    sedes: (sedes || []) as SedeIncidentApp[],
+  };
+}
+
+export async function guardarSedeIncidentApp(
+  input: GuardarSedeIncidentAppInput,
+  sedeId?: string
+): Promise<SedeIncidentApp> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se puede guardar la sede.');
+  }
+  const columnas = 'id, empresa_id, nombre, direccion, latitud, longitud, activa, creado_en, actualizado_en';
+  if (sedeId) {
+    const { data, error } = await supabase
+      .from('inc_sucursales')
+      .update({
+        nombre: input.nombre.trim(),
+        direccion: input.direccion,
+        latitud: input.latitud,
+        longitud: input.longitud,
+        activa: input.activa,
+      })
+      .eq('id', sedeId)
+      .select(columnas)
+      .maybeSingle();
+    if (error) {
+      if (error.code === '23505') throw new Error('Ya existe una sede con ese nombre en la empresa.');
+      throw new Error(`No se pudo actualizar la sede: ${error.message}`);
+    }
+    if (!data) throw new Error('No se pudo actualizar la sede: no existe o no tienes permisos para modificarla.');
+    return data as SedeIncidentApp;
+  }
+
+  const { data, error } = await supabase
+    .from('inc_sucursales')
+    .insert({
+      empresa_id: input.empresa_id,
+      nombre: input.nombre.trim(),
+      direccion: input.direccion,
+      latitud: input.latitud,
+      longitud: input.longitud,
+      activa: input.activa,
+    })
+    .select(columnas)
+    .single();
+  if (error) {
+    if (error.code === '23505') throw new Error('Ya existe una sede con ese nombre en la empresa.');
+    throw new Error(`No se pudo crear la sede: ${error.message}`);
+  }
+  return data as SedeIncidentApp;
+}
+
 /**
  * IF-03: Consultar registros de la bitácora (Exclusivo gerente_general por RLS)
  */
@@ -489,14 +722,119 @@ export async function listarAvisosERP(): Promise<AvisoSistema[]> {
       .from('avisos')
       .select('*')
       .order('fecha', { ascending: false });
-    if (!error && data) return data as AvisoSistema[];
+    if (error) throw new Error(`No se pudieron cargar las notificaciones: ${error.message}`);
+    return (data || []) as AvisoSistema[];
   }
   return leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA);
 }
 
+export async function listarHistorialNotificacionesERP(
+  usuarioId: string
+): Promise<NotificacionHistorial[]> {
+  if (supabase) {
+    const [avisosResult, incidentAppResult] = await Promise.all([
+      supabase
+        .from('avisos')
+        .select('id,tipo,titulo,mensaje,leido,fecha')
+        .order('fecha', { ascending: false }),
+      supabase
+        .from('inc_notificaciones')
+        .select('id,tipo,titulo,mensaje,leido,creada_en')
+        .eq('usuario_id', usuarioId)
+        .order('creada_en', { ascending: false }),
+    ]);
+
+    if (avisosResult.error) {
+      throw new Error(`No se pudo cargar el historial ERP: ${avisosResult.error.message}`);
+    }
+    if (incidentAppResult.error) {
+      throw new Error(`No se pudo cargar el historial móvil: ${incidentAppResult.error.message}`);
+    }
+
+    return [
+      ...(avisosResult.data || []).map((aviso) => ({
+        id: aviso.id,
+        origen: 'ERP' as const,
+        tipo: aviso.tipo as NotificacionHistorial['tipo'],
+        titulo: aviso.titulo,
+        mensaje: aviso.mensaje,
+        leido: aviso.leido,
+        fecha: aviso.fecha,
+      })),
+      ...(incidentAppResult.data || []).map((aviso) => ({
+        id: aviso.id,
+        origen: 'INCIDENTAPP' as const,
+        tipo: aviso.tipo as NotificacionHistorial['tipo'],
+        titulo: aviso.titulo,
+        mensaje: aviso.mensaje,
+        leido: aviso.leido,
+        fecha: aviso.creada_en,
+      })),
+    ].sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha));
+  }
+
+  return leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA)
+    .map((aviso) => ({
+      id: aviso.id,
+      origen: 'ERP' as const,
+      tipo: aviso.tipo,
+      titulo: aviso.titulo,
+      mensaje: aviso.mensaje,
+      leido: aviso.leido,
+      fecha: aviso.fecha,
+    }))
+    .sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha));
+}
+
+export async function actualizarEstadoNotificacionERP(
+  origen: NotificacionHistorial['origen'],
+  avisoId: string,
+  usuarioId: string,
+  leido: boolean
+): Promise<NotificacionHistorial[]> {
+  if (supabase) {
+    let query = supabase
+      .from(origen === 'ERP' ? 'avisos' : 'inc_notificaciones')
+      .update({ leido })
+      .eq('id', avisoId);
+    if (origen === 'INCIDENTAPP') {
+      query = query.eq('usuario_id', usuarioId);
+    }
+    const { data, error } = await query.select('id');
+    if (error) throw new Error(`No se pudo actualizar la notificación: ${error.message}`);
+    if (!data?.length) {
+      throw new Error('No se encontró la notificación o no tienes permiso para modificarla.');
+    }
+    return listarHistorialNotificacionesERP(usuarioId);
+  }
+
+  if (origen === 'INCIDENTAPP') {
+    throw new Error('El historial de la aplicación móvil requiere conexión con Supabase.');
+  }
+
+  const avisos = leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA);
+  const encontrado = avisos.some((aviso) => aviso.id === avisoId);
+  if (!encontrado) throw new Error('No se encontró la notificación.');
+  const actualizados = avisos.map((aviso) => (aviso.id === avisoId ? { ...aviso, leido } : aviso));
+  guardarLocal(STORAGE_KEYS.AVISOS, actualizados);
+  return actualizados
+    .map((aviso) => ({
+      id: aviso.id,
+      origen: 'ERP' as const,
+      tipo: aviso.tipo,
+      titulo: aviso.titulo,
+      mensaje: aviso.mensaje,
+      leido: aviso.leido,
+      fecha: aviso.fecha,
+    }))
+    .sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha));
+}
+
 export async function marcarAvisoLeidoERP(avisoId: string): Promise<AvisoSistema[]> {
   if (supabase) {
-    await supabase.from('avisos').update({ leido: true }).eq('id', avisoId);
+    const { error } = await supabase.from('avisos').update({ leido: true }).eq('id', avisoId);
+    if (error) throw new Error(`No se pudo marcar la notificación: ${error.message}`);
+    return listarAvisosERP();
   }
   const avisos = leerLocal<AvisoSistema[]>(STORAGE_KEYS.AVISOS, AVISOS_SEMILLA);
   const actualizados = avisos.map((a) => (a.id === avisoId ? { ...a, leido: true } : a));

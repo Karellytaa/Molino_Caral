@@ -5,6 +5,10 @@ import sql03 from '../../supabase/migrations/03_comercial_finanzas_garita.sql?ra
 import sql04 from '../../supabase/migrations/04_vistas_y_funciones_rpc.sql?raw';
 import sql05 from '../../supabase/migrations/05_bitacora_triggers_y_rls.sql?raw';
 import sql06 from '../../supabase/migrations/06_datos_semilla.sql?raw';
+import sql09 from '../../supabase/migrations/09_integracion_produccion_tickets.sql?raw';
+import sql10 from '../../supabase/migrations/10_bloqueos_integridad_tickets.sql?raw';
+import sql11 from '../../supabase/migrations/11_cierre_concurrencia_cobros_stock.sql?raw';
+import sql12 from '../../supabase/migrations/12_integracion_pedidos_vistas.sql?raw';
 import readmeMd from '../../README.md?raw';
 
 export interface BloqueMigracionSQL {
@@ -63,6 +67,38 @@ export const BLOQUES_MIGRACIONES_SQL: BloqueMigracionSQL[] = [
     resumen:
       'Inserta los 5 roles, 4 variedades de arroz de Lambayeque, 5 presentaciones configurables (50, 49, 25, 10, 5 kg), 9 equipos de línea, subproductos y estibas iniciales.',
     sql: sql06,
+  },
+  {
+    numero: '09',
+    archivo: '09_integracion_produccion_tickets.sql',
+    titulo: 'Integración transaccional de Producción y Tickets',
+    resumen:
+      'Registra producción en una sola transacción y conserva la trazabilidad de tickets de subproductos por lote, cobro y despacho.',
+    sql: sql09,
+  },
+  {
+    numero: '10',
+    archivo: '10_bloqueos_integridad_tickets.sql',
+    titulo: 'Bloqueos, privacidad y validaciones de tickets',
+    resumen:
+      'Serializa operaciones de stock, protege reservas y limita la consulta operativa de tickets.',
+    sql: sql10,
+  },
+  {
+    numero: '11',
+    archivo: '11_cierre_concurrencia_cobros_stock.sql',
+    titulo: 'Cierre de concurrencia para cobros e inventario',
+    resumen:
+      'Coordina bloqueos de pedidos y cuotas, cierra escrituras directas de inventario y restringe vistas operativas.',
+    sql: sql11,
+  },
+  {
+    numero: '12',
+    archivo: '12_integracion_pedidos_vistas.sql',
+    titulo: 'Integración transaccional de pedidos y vistas operativas',
+    resumen:
+      'Registra pedidos y detalles en una sola transacción y filtra las vistas operativas de tickets por rol.',
+    sql: sql12,
   },
 ];
 
