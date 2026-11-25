@@ -27,6 +27,7 @@ const paginas: Record<string, { titulo: string; descripcion: string }> = {
   INVENTARIO: { titulo: 'Inventario', descripcion: 'Controla existencias, movimientos y ubicaciones.' },
   COMERCIALIZACION: { titulo: 'Comercialización', descripcion: 'Gestiona pedidos, ventas y atención comercial.' },
   FINANZAS_COBRANZA: { titulo: 'Finanzas y Cobranza', descripcion: 'Consulta cartera, cobros y saldos pendientes.' },
+  PLANILLAS: { titulo: 'Gestión de planillas', descripcion: 'Administra la información laboral y salarial del personal del molino.' },
   SUBPRODUCTOS_DESPACHOS: {
     titulo: 'Subproductos y Despachos',
     descripcion: 'Consulta subproductos y seguimiento de despachos.',

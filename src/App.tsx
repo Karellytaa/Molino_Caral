@@ -11,6 +11,7 @@ import { Produccion } from './components/Produccion';
 import { Inventario } from './components/Inventario';
 import { Comercializacion } from './components/Comercializacion';
 import { FinanzasCobranza } from './components/FinanzasCobranza';
+import { Planillas } from './components/Planillas';
 import { SubproductosDespachos } from './components/SubproductosDespachos';
 import { Notificaciones } from './components/Notificaciones';
 import { Reportes } from './components/Reportes';
@@ -48,6 +49,7 @@ const permisosVista: Record<string, RolCodigo[]> = {
   INVENTARIO: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'],
   COMERCIALIZACION: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'],
   FINANZAS_COBRANZA: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+  PLANILLAS: ['gerente_finanzas', 'gerente_general'],
   SUBPRODUCTOS_DESPACHOS: ['operario', 'gerente_operaciones', 'gerente_finanzas', 'gerente_general'],
 };
 
@@ -269,8 +271,9 @@ export default function App() {
           />
         )}
         {interfazActiva === 'REPORTES' && <Reportes usuarioActual={usuarioActual} />}
+        {interfazActiva === 'PLANILLAS' && (puedeVerVista('PLANILLAS', usuarioActual.roles) ? <Planillas key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
 
-        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES'].includes(interfazActiva) && (
+        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES', 'PLANILLAS'].includes(interfazActiva) && (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <h2 className="text-xl font-bold text-stone-900">Módulo en preparación</h2>
             <p className="mt-2 text-sm text-stone-600">
