@@ -19,6 +19,11 @@ export interface ContratoPlanillaInput {
 export interface ContratoPlanilla extends ContratoPlanillaInput {
   id: string;
   creado_en: string;
+  horario_entrada?: string | null;
+  horario_minutos?: number | null;
+  horario_refrigerio?: number | null;
+  horario_dias?: number[] | null;
+  modalidad_afp?: 'FLUJO' | 'SALDO' | null;
 }
 
 export type TipoDiaPlanilla = 'LABORABLE' | 'DESCANSO' | 'FERIADO';
@@ -113,4 +118,24 @@ export interface ResultadoLiquidacion {
 export interface LiquidacionPlanilla {
   id:string; detalle_id:string; huella_borrador:string; borrador_actualizado_en:string;
   parametros:ParametrosLiquidacion; resultado:ResultadoLiquidacion; actualizado_en:string;
+}
+
+export interface MarcacionPlanilla {
+  id: string;
+  contrato_id: string;
+  fecha: string;
+  entrada_real: string;
+  salida_real: string | null;
+  entrada_programada: string;
+  minutos_programados: number;
+  minutos_refrigerio: number;
+  tipo_dia: TipoDiaPlanilla;
+  asistencia_id: string | null;
+}
+export interface HorarioPlanilla {
+  entrada: string;
+  minutos: number;
+  refrigerio: number;
+  dias: number[];
+  modalidad: 'FLUJO' | 'SALDO' | '';
 }
