@@ -136,3 +136,31 @@ export async function sugerirImportes(mes:string,fila:PrevisualizacionPlanilla,d
   if(error)throw new Error(error.message);
   return data as {ingreso_basico:number;ingreso_extra:number;descuento_asistencia:number;horas_primer_tramo:number;horas_segundo_tramo:number};
 }
+
+import type { MarcacionPlanilla, HorarioPlanilla, TipoDiaPlanilla } from '../types/planillas';
+export async function listarMarcacionesAbiertas() {
+  const filas: MarcacionPlanilla[] = [];
+  for (let i=0;;i+=200) {
+    const {data,error}=await exigirSupabase().from('planilla_marcaciones').select('*').is('salida_real',null).order('id').range(i,i+199);
+    if(error) throw new Error(error.message);
+    filas.push(...(data||[]) as MarcacionPlanilla[]);
+    if((data||[]).length<200) return filas;
+  }
+}
+export async function configurarHorario(id:string,h:HorarioPlanilla) {
+  const {error}=await exigirSupabase().rpc('rpc_planilla_configurar_horario',{p_contrato:id,p_entrada:h.entrada,p_minutos:h.minutos,p_refrigerio:h.refrigerio,p_dias:h.dias,p_modalidad:h.modalidad||null});
+  if(error) throw new Error(error.message);
+}
+export async function marcarEntrada(id:string,tipo:TipoDiaPlanilla|null=null) {
+  const {error}=await exigirSupabase().rpc('rpc_planilla_marcar_entrada',{p_contrato:id,p_tipo:tipo});
+  if(error) throw new Error(error.message);
+}
+export async function marcarSalida(id:string,refrigerio:number|null=null,salidaCorregida:string|null=null,motivo:string|null=null) {
+  const {error}=await exigirSupabase().rpc('rpc_planilla_marcar_salida',{p_contrato:id,p_refrigerio:refrigerio,p_salida_corregida:salidaCorregida,p_motivo:motivo});
+  if(error) throw new Error(error.message);
+}
+
+export async function registrarAusenciaRapida(id:string,fecha:string,tipo:TipoIncidenciaPlanilla) {
+  const {error}=await exigirSupabase().rpc('rpc_planilla_registrar_ausencia',{p_contrato:id,p_fecha:fecha,p_tipo:tipo});
+  if(error) throw new Error(error.message);
+}
