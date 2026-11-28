@@ -102,6 +102,10 @@ El menú del ERP incluye **Activos TI** para cuentas con un perfil IncidentApp a
 
 `../migrations/25_incidentapp_datos_prueba.sql` es opcional: crea datos de QA para un usuario de cada rol y varios incidentes. Crea antes las cuatro cuentas en Supabase Auth, copia sus UUID al bloque inicial del SQL y ejecútalo en SQL Editor. El script valida que no sobrescribe perfiles existentes y evita duplicar sus datos de ejemplo. Incluye ejemplos comentados de pruebas SQL por rol.
 
+### Reportes de incidentes en el ERP
+
+Aplica `../migrations/28_incidentapp_rendimiento_tecnicos.sql` después de las migraciones 13–27 para habilitar el ranking de técnicos. En el módulo **Reportes** del ERP aparece la pestaña **Incidentes**, que consulta `inc_estadisticas_admin` e `inc_rendimiento_tecnicos` con la sesión actual y exporta el resultado a PDF o CSV. El acceso al módulo conserva su permiso ERP actual; los RPC requieren además un perfil IncidentApp activo con rol administrador y devuelven el error de autorización del servidor si no se cumple.
+
 APIs Edge adicionales:
 
 - `crear-usuario-incidentapp`: `POST` autenticado con JWT de sesión y JSON `{ "nombre": "...", "correo": "...", "password": "...", "rol": "TECNICO", "empresa_id": "<uuid>", "sucursal_id": "<uuid>", "activo": true }`. Acepta `ADMIN_EMPRESA`, `TECNICO` o `EMPLEADO`; nunca crea `ADMIN_GLOBAL`. El administrador de empresa solo puede crear técnicos/empleados dentro de su sucursal. Responde `{ "id": "<uuid-auth>" }`. No vincula silenciosamente una cuenta Auth preexistente.

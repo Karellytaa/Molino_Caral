@@ -6,6 +6,7 @@ import {
 } from '../lib/supabase';
 import { NotificacionHistorial, PerfilUsuario } from '../types/erp';
 import { formatearFechaPeru } from '../utils/erpRules';
+import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface NotificacionesProps {
   usuarioActual: PerfilUsuario;
@@ -66,6 +67,7 @@ export const Notificaciones: React.FC<NotificacionesProps> = ({
       return coincideEstado && coincideOrigen && coincideTexto;
     });
   }, [avisos, busqueda, filtroEstado, filtroOrigen]);
+  const paginaFiltrados = useTablePagination(filtrados);
 
   const cambiarEstado = async (aviso: NotificacionHistorial) => {
     const key = `${aviso.origen}:${aviso.id}`;
@@ -165,7 +167,7 @@ export const Notificaciones: React.FC<NotificacionesProps> = ({
           </p>
         ) : (
           <div className="divide-y divide-stone-200">
-            {filtrados.map((aviso) => {
+            {paginaFiltrados.pageRows.map((aviso) => {
               const key = `${aviso.origen}:${aviso.id}`;
               return (
                 <article key={key} className={`p-5 ${aviso.leido ? '' : 'bg-amber-50/40'}`}>
@@ -212,6 +214,14 @@ export const Notificaciones: React.FC<NotificacionesProps> = ({
           </div>
         )}
       </section>
+      {!cargando && filtrados.length > 0 && (
+        <TablePagination
+          page={paginaFiltrados.page}
+          totalPages={paginaFiltrados.totalPages}
+          totalRows={paginaFiltrados.totalRows}
+          onPageChange={paginaFiltrados.setPage}
+        />
+      )}
     </div>
   );
 };

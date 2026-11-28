@@ -62,11 +62,10 @@ export const IF01Ingreso: React.FC<IF01IngresoProps> = ({ onIniciarSesion }) => 
         <div className="hidden lg:flex flex-col justify-between p-10 bg-[#197348] text-white">
           <div>
             <div className="inline-flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#f4b82e] text-[#26342c] flex items-center justify-center">
-                <span className="font-display text-xl font-extrabold">MC</span>
-              </div>
+              <img src="/logo-caral.png" alt="Logo de Molino Caral" className="h-12 w-12 rounded-2xl object-contain" />
               <div>
                 <p className="text-xl font-extrabold tracking-tight">Molino Caral S.A.C.</p>
+                <p className="text-xs text-[#d9f0df]">RUC 20600470583</p>
                 <p className="text-xs text-[#d9f0df]">Chongoyape · Lambayeque</p>
               </div>
             </div>
@@ -89,11 +88,10 @@ export const IF01Ingreso: React.FC<IF01IngresoProps> = ({ onIniciarSesion }) => 
 
         <div className="p-6 sm:p-10">
           <div className="lg:hidden flex items-center gap-3 mb-8">
-            <div className="w-11 h-11 rounded-xl bg-[#197348] text-[#f4b82e] flex items-center justify-center">
-              <span className="font-display font-extrabold">MC</span>
-            </div>
+            <img src="/logo-caral.png" alt="Logo de Molino Caral" className="h-11 w-11 rounded-xl object-contain" />
             <div>
               <p className="font-extrabold text-stone-900">Molino Caral S.A.C.</p>
+              <p className="text-xs text-stone-500">RUC 20600470583</p>
               <p className="text-xs text-stone-500">ERP Ligero · Chongoyape</p>
             </div>
           </div>

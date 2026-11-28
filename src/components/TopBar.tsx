@@ -149,11 +149,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={() => navegar('INICIO')}
           className="flex shrink-0 items-center gap-3"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#f4b82e] text-sm font-extrabold text-[#26342c]">
-            MC
-          </span>
+          <img src="/logo-caral.png" alt="Logo de Molino Caral" className="h-10 w-10 rounded-lg object-contain" />
           <span className="hidden whitespace-nowrap text-xl font-extrabold tracking-tight sm:inline">
-            Molino Caral ERP
+            Molino Caral S.A.C.
           </span>
         </button>
 

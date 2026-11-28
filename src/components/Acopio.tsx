@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Plus, RefreshCw, Search, Wheat, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileText, Plus, RefreshCw, Search, Wheat, X } from 'lucide-react';
 import {
   listarAcopio,
   LoteCascara,
@@ -10,6 +10,8 @@ import {
 import { PerfilUsuario } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
 import { TablePagination, useTablePagination } from './useTablePagination';
+import { ComprobantesProveedor } from './ComprobantesProveedor';
+import { ReporteComprobantesProveedor } from './ReporteComprobantesProveedor';
 
 interface AcopioProps {
   usuarioActual: PerfilUsuario;
@@ -78,6 +80,7 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
   const [cotizacionLote, setCotizacionLote] = useState('');
   const [precioFanega, setPrecioFanega] = useState('');
   const [guardandoCotizacion, setGuardandoCotizacion] = useState(false);
+  const [loteComprobantes, setLoteComprobantes] = useState<LoteCascara | null>(null);
   const puedeRegistrar = tienePermisoPorRoles(usuarioActual.roles, ['operario', 'gerente_general']);
   const puedeCotizar = tienePermisoPorRoles(usuarioActual.roles, ['gerente_general']);
 
@@ -245,10 +248,27 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
         {cargando ? <p className="p-10 text-center text-sm text-stone-500">Cargando recepciones reales...</p> : filtrados.length === 0 ? <p className="p-10 text-center text-sm text-stone-500">No hay recepciones registradas.</p> : (
           <>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-stone-50 text-xs font-semibold text-stone-600">              <tr><th className="px-4 py-3">Lote</th><th className="px-4 py-3">Agricultor</th><th className="px-4 py-3">Variedad</th><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Peso</th><th className="px-4 py-3">Parámetros</th><th className="px-4 py-3">Disponible</th></tr></thead>
+            <table className="w-full min-w-[900px] text-left text-sm">
+              <thead className="bg-stone-50 text-xs font-semibold text-stone-600">
+                <tr><th className="px-4 py-3">Lote</th><th className="px-4 py-3">Agricultor</th><th className="px-4 py-3">Variedad</th><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Peso</th><th className="px-4 py-3">Parámetros</th><th className="px-4 py-3">Disponible</th><th className="px-4 py-3">Documentos</th></tr>
+              </thead>
               <tbody className="divide-y divide-stone-200">
-                {paginaLotes.pageRows.map((lote) => <tr key={lote.id} className="hover:bg-stone-50/70"><td className="px-4 py-3.5 font-mono text-xs font-semibold text-stone-900">{lote.codigo_lote}</td><td className="px-4 py-3.5 text-stone-700">{lote.agricultor?.nombre || '—'}</td><td className="px-4 py-3.5 text-stone-700">{lote.variedad?.nombre || '—'}</td><td className="px-4 py-3.5 text-stone-600">{lote.fecha}</td><td className="px-4 py-3.5 font-semibold text-stone-900">{lote.kg.toLocaleString('es-PE')} kg · {lote.sacos} sacos</td><td className="px-4 py-3.5 text-xs text-stone-600">{lote.humedad_pct}% humedad · {lote.rend_integral_pct}% integral · {lote.rend_blanco_pct}% blanco</td><td className="px-4 py-3.5 font-semibold text-emerald-700">{lote.kg_disponibles.toLocaleString('es-PE')} kg</td></tr>)}
+                {paginaLotes.pageRows.map((lote) => (
+                  <tr key={lote.id} className="hover:bg-stone-50/70">
+                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-stone-900">{lote.codigo_lote}</td>
+                    <td className="px-4 py-3.5 text-stone-700">{lote.agricultor?.nombre || '—'}</td>
+                    <td className="px-4 py-3.5 text-stone-700">{lote.variedad?.nombre || '—'}</td>
+                    <td className="px-4 py-3.5 text-stone-600">{lote.fecha}</td>
+                    <td className="px-4 py-3.5 font-semibold text-stone-900">{lote.kg.toLocaleString('es-PE')} kg · {lote.sacos} sacos</td>
+                    <td className="px-4 py-3.5 text-xs text-stone-600">{lote.humedad_pct}% humedad · {lote.rend_integral_pct}% integral · {lote.rend_blanco_pct}% blanco</td>
+                    <td className="px-4 py-3.5 font-semibold text-emerald-700">{lote.kg_disponibles.toLocaleString('es-PE')} kg</td>
+                    <td className="px-4 py-3.5">
+                      <button type="button" onClick={() => setLoteComprobantes(lote)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-300 px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50">
+                        <FileText className="h-4 w-4" />Comprobantes
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -256,6 +276,17 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
           </>
         )}
       </section>
+
+      <ReporteComprobantesProveedor agricultores={agricultores} usuarioActual={usuarioActual} />
+
+      {loteComprobantes && (
+        <ComprobantesProveedor
+          lote={loteComprobantes}
+          agricultores={agricultores}
+          usuarioActual={usuarioActual}
+          onClose={() => setLoteComprobantes(null)}
+        />
+      )}
 
       {modal && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4">
