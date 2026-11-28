@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { cargarLogoCaral } from './logoCaral';
 import {
   ConteoIncidentes,
   DatosReporteIncidentApp,
@@ -16,6 +17,7 @@ const COLORES = {
   fondo: '#FFFFFF',
   gris: '#64746A',
 };
+const AVISO_DOCUMENTO = 'DOCUMENTO INTERNO - SIN VALIDEZ TRIBUTARIA';
 
 const COLORES_PRIORIDAD: Record<string, string> = {
   Alta: COLORES.naranja,
@@ -88,13 +90,14 @@ export interface ExportarReporteIncidentAppPdfInput {
   usuarioNombre: string;
 }
 
-export function exportarReporteIncidentAppPdf({
+export async function exportarReporteIncidentAppPdf({
   datos,
   fechaInicio,
   fechaFin,
   sucursalNombre,
   usuarioNombre,
-}: ExportarReporteIncidentAppPdfInput): void {
+}: ExportarReporteIncidentAppPdfInput): Promise<void> {
+  const logo = await cargarLogoCaral();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -386,17 +389,15 @@ export function exportarReporteIncidentAppPdf({
     );
   };
 
-  setFillColor(COLORES.dorado);
-  doc.roundedRect(margin, cursorY, 16, 16, 2, 2, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  setTextColor(COLORES.texto);
-  doc.text('MC', margin + 8, cursorY + 10, { align: 'center' });
+  doc.addImage(logo, 'PNG', margin, cursorY, 19, 19);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(20);
   setTextColor(COLORES.texto);
-  doc.text('Molino CARAL S.A.C.', margin + 21, cursorY + 8);
+  doc.text('Molino Caral S.A.C.', margin + 24, cursorY + 7);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.text('RUC: 20600470583', margin + 24, cursorY + 13);
   setDrawColor(COLORES.verde);
   doc.setLineWidth(1);
   doc.line(margin, cursorY + 20, pageWidth - margin, cursorY + 20);
@@ -484,6 +485,7 @@ export function exportarReporteIncidentAppPdf({
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     setTextColor(COLORES.gris);
+    doc.text(AVISO_DOCUMENTO, margin, pageHeight - 8);
     doc.text(`Página ${page} de ${totalPages}`, pageWidth - margin, pageHeight - 8, {
       align: 'right',
     });

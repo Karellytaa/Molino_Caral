@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, ClipboardList, DollarSign, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, Ban, CheckCircle2, ClipboardList, DollarSign, Download, Eye, FileText, Plus, RefreshCw, Search, X } from 'lucide-react';
 import {
   actualizarEstadoPedido,
   ClienteComercial,
@@ -15,6 +15,13 @@ import { OpcionComercial } from '../lib/comercializacion';
 import { PerfilUsuario } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
 import { TablePagination, useTablePagination } from './useTablePagination';
+import {
+  anularDocumentoInternoVenta,
+  DocumentoInternoVenta,
+  emitirDocumentoInternoVenta,
+  listarDocumentosInternosVenta,
+} from '../lib/documentosVentaCompra';
+import { generarPdfDocumentoVenta } from '../lib/documentosVentaPdf';
 
 interface ComercializacionProps {
   usuarioActual: PerfilUsuario;
@@ -104,6 +111,14 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const [pedidoDocumentos, setPedidoDocumentos] = useState<PedidoComercial | null>(null);
+  const [documentosVenta, setDocumentosVenta] = useState<DocumentoInternoVenta[]>([]);
+  const [cargandoDocumentos, setCargandoDocumentos] = useState(false);
+  const [procesandoDocumento, setProcesandoDocumento] = useState(false);
+  const [documentoPreview, setDocumentoPreview] = useState<DocumentoInternoVenta | null>(null);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [anularDocumento, setAnularDocumento] = useState<DocumentoInternoVenta | null>(null);
+  const [motivoAnulacion, setMotivoAnulacion] = useState('');
   const puedeRegistrar = tienePermisoPorRoles(usuarioActual.roles, ['gerente_comercial', 'gerente_general']);
   const puedeActualizarEstado = tienePermisoPorRoles(usuarioActual.roles, [
     'gerente_comercial',
@@ -212,6 +227,110 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
     }
   };
 
+  const cargarDocumentos = async (pedidoId: string) => {
+    setCargandoDocumentos(true);
+    setError(null);
+    try {
+      setDocumentosVenta(await listarDocumentosInternosVenta(pedidoId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cargar el historial del pedido.');
+    } finally {
+      setCargandoDocumentos(false);
+    }
+  };
+
+  const abrirDocumentos = async (pedido: PedidoComercial) => {
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    setPdfPreviewUrl(null);
+    setDocumentoPreview(null);
+    setAnularDocumento(null);
+    setMotivoAnulacion('');
+    setPedidoDocumentos(pedido);
+    setDocumentosVenta([]);
+    await cargarDocumentos(pedido.id);
+  };
+
+  const cerrarDocumentos = () => {
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    setPdfPreviewUrl(null);
+    setDocumentoPreview(null);
+    setPedidoDocumentos(null);
+    setAnularDocumento(null);
+    setMotivoAnulacion('');
+  };
+
+  const mostrarPdf = async (documento: DocumentoInternoVenta) => {
+    setProcesandoDocumento(true);
+    setError(null);
+    try {
+      const blob = await generarPdfDocumentoVenta(documento);
+      if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+      setPdfPreviewUrl(URL.createObjectURL(blob));
+      setDocumentoPreview(documento);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo generar la vista previa del documento.');
+    } finally {
+      setProcesandoDocumento(false);
+    }
+  };
+
+  const generarComprobante = async () => {
+    if (!pedidoDocumentos) return;
+    setProcesandoDocumento(true);
+    setError(null);
+    try {
+      const id = await emitirDocumentoInternoVenta(pedidoDocumentos.id);
+      const actualizados = await listarDocumentosInternosVenta(pedidoDocumentos.id);
+      setDocumentosVenta(actualizados);
+      const emitido = actualizados.find((documento) => documento.id === id);
+      if (!emitido) throw new Error('El documento se emitió, pero no se pudo recuperar para mostrarlo.');
+      const blob = await generarPdfDocumentoVenta(emitido);
+      if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+      setPdfPreviewUrl(URL.createObjectURL(blob));
+      setDocumentoPreview(emitido);
+      setMensaje('Comprobante interno registrado correctamente.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo generar el comprobante interno.');
+    } finally {
+      setProcesandoDocumento(false);
+    }
+  };
+
+  const confirmarAnulacion = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!anularDocumento || !motivoAnulacion.trim()) {
+      setError('Indica el motivo de anulación.');
+      return;
+    }
+    setProcesandoDocumento(true);
+    setError(null);
+    try {
+      const anulacionId = await anularDocumentoInternoVenta(
+        anularDocumento.id,
+        motivoAnulacion.trim()
+      );
+      const actualizados = await listarDocumentosInternosVenta(anularDocumento.pedido_venta_id);
+      setDocumentosVenta(actualizados);
+      setAnularDocumento(null);
+      setMotivoAnulacion('');
+      const documentoAnulacion = actualizados.find((documento) => documento.id === anulacionId);
+      if (documentoAnulacion) await mostrarPdf(documentoAnulacion);
+      setMensaje('Documento anulado y comprobante interno de anulación generado.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo anular el documento.');
+    } finally {
+      setProcesandoDocumento(false);
+    }
+  };
+
+  const descargarPreview = () => {
+    if (!pdfPreviewUrl || !documentoPreview) return;
+    const enlace = document.createElement('a');
+    enlace.href = pdfPreviewUrl;
+    enlace.download = `Documento_Interno_CARAL_${documentoPreview.serie}_${String(documentoPreview.correlativo).padStart(8, '0')}.pdf`;
+    enlace.click();
+  };
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
@@ -224,8 +343,143 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
       {mensaje && <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><CheckCircle2 className="h-5 w-5" />{mensaje}</div>}
       {error && !modal && <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"><AlertCircle className="mt-0.5 h-5 w-5 shrink-0" /><span>{error}<button type="button" onClick={() => void cargar()} className="ml-3 font-semibold underline">Reintentar</button></span></div>}
       <section className="grid gap-4 sm:grid-cols-3"><div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"><DollarSign className="mb-3 h-5 w-5 text-emerald-700" /><p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Ventas no anuladas</p><p className="mt-1 text-2xl font-bold text-stone-900">S/ {totalVentas.toLocaleString('es-PE', { minimumFractionDigits: 2 })}</p></div><div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"><ClipboardList className="mb-3 h-5 w-5 text-amber-700" /><p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Pedidos pendientes</p><p className="mt-1 text-2xl font-bold text-stone-900">{pendientes.toLocaleString('es-PE')}</p></div><div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"><BoxesIcon /><p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Stock comercial consultable</p><p className="mt-1 text-2xl font-bold text-stone-900">{stock.reduce((total, item) => total + item.kg_disponible, 0).toLocaleString('es-PE')} kg</p></div></section>
-      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><div className="flex items-center justify-between border-b border-stone-200 p-4"><div><h2 className="font-bold text-stone-900">Historial de pedidos</h2><p className="mt-1 text-xs text-stone-500">{pedidosFiltrados.length} pedidos visibles</p></div><button type="button" onClick={() => void cargar()} disabled={cargando} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-stone-300 px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />Actualizar</button></div>{cargando ? <p className="p-10 text-center text-sm text-stone-500">Cargando pedidos reales...</p> : pedidosFiltrados.length === 0 ? <p className="p-10 text-center text-sm text-stone-500">No hay pedidos para los filtros seleccionados.</p> : <><div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Pedido</th><th className="px-4 py-3">Cliente</th><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Detalle</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Acción</th></tr></thead><tbody className="divide-y divide-stone-200">{paginaPedidos.pageRows.map((pedido) => <tr key={pedido.id} className="hover:bg-stone-50/70"><td className="px-4 py-3.5 font-mono text-xs font-semibold text-stone-900">{pedido.numero_pedido}</td><td className="px-4 py-3.5 text-stone-700">{pedido.cliente_nombre}</td><td className="px-4 py-3.5 text-stone-700">{new Date(pedido.fecha).toLocaleString('es-PE')}</td><td className="px-4 py-3.5 text-stone-700">{pedido.items.map((item) => `${item.producto_nombre} · ${item.sacos} sacos`).join(', ') || 'Sin detalle'}</td><td className="px-4 py-3.5 font-semibold text-stone-900">S/ {pedido.total_soles.toLocaleString('es-PE', { minimumFractionDigits: 2 })}</td><td className="px-4 py-3.5"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${estadoClase[pedido.estado]}`}>{estadoEtiqueta[pedido.estado]}</span>{pedido.salida_validada_garita && <span className="mt-1 block text-xs text-emerald-700">Salida validada</span>}</td><td className="px-4 py-3.5">{puedeActualizarEstado && pedido.estado !== 'ANULADO' && pedido.estado !== 'DESPACHADO' && <select defaultValue="" onChange={(event) => { if (event.target.value) void cambiarEstado(pedido, event.target.value as EstadoPedido); event.currentTarget.value = ''; }} className="rounded-lg border border-stone-300 px-2 py-2 text-xs text-stone-800"><option value="">Cambiar estado</option><option value="ORDEN_DESPACHO">Orden de despacho</option><option value="DESPACHADO">Despachado</option><option value="ANULADO">Anular pedido</option></select>}</td></tr>)}</tbody></table></div><TablePagination page={paginaPedidos.page} totalPages={paginaPedidos.totalPages} totalRows={paginaPedidos.totalRows} onPageChange={paginaPedidos.setPage} /></>}</section>
+      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-stone-200 p-4">
+          <div>
+            <h2 className="font-bold text-stone-900">Historial de pedidos</h2>
+            <p className="mt-1 text-xs text-stone-500">{pedidosFiltrados.length} pedidos visibles</p>
+          </div>
+          <button type="button" onClick={() => void cargar()} disabled={cargando} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-stone-300 px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50">
+            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />Actualizar
+          </button>
+        </div>
+        {cargando ? <p className="p-10 text-center text-sm text-stone-500">Cargando pedidos reales...</p> : pedidosFiltrados.length === 0 ? <p className="p-10 text-center text-sm text-stone-500">No hay pedidos para los filtros seleccionados.</p> : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1160px] text-left text-sm">
+                <thead className="bg-stone-50 text-xs font-semibold text-stone-600">
+                  <tr>
+                    <th className="px-4 py-3">Pedido</th><th className="px-4 py-3">Cliente</th>
+                    <th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Detalle</th>
+                    <th className="px-4 py-3">Total</th><th className="px-4 py-3">Estado</th>
+                    <th className="px-4 py-3">Documentos</th><th className="px-4 py-3">Acción</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-200">
+                  {paginaPedidos.pageRows.map((pedido) => (
+                    <tr key={pedido.id} className="hover:bg-stone-50/70">
+                      <td className="px-4 py-3.5 font-mono text-xs font-semibold text-stone-900">{pedido.numero_pedido}</td>
+                      <td className="px-4 py-3.5 text-stone-700">{pedido.cliente_nombre}</td>
+                      <td className="px-4 py-3.5 text-stone-700">{new Date(pedido.fecha).toLocaleString('es-PE')}</td>
+                      <td className="px-4 py-3.5 text-stone-700">{pedido.items.map((item) => `${item.producto_nombre} · ${item.sacos} sacos`).join(', ') || 'Sin detalle'}</td>
+                      <td className="px-4 py-3.5 font-semibold text-stone-900">S/ {pedido.total_soles.toLocaleString('es-PE', { minimumFractionDigits: 2 })}</td>
+                      <td className="px-4 py-3.5"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${estadoClase[pedido.estado]}`}>{estadoEtiqueta[pedido.estado]}</span>{pedido.salida_validada_garita && <span className="mt-1 block text-xs text-emerald-700">Salida validada</span>}</td>
+                      <td className="px-4 py-3.5">
+                        <button type="button" onClick={() => void abrirDocumentos(pedido)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-300 px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50">
+                          <FileText className="h-4 w-4" />Ver documentos
+                        </button>
+                      </td>
+                      <td className="px-4 py-3.5">{puedeActualizarEstado && pedido.estado !== 'ANULADO' && pedido.estado !== 'DESPACHADO' && <select defaultValue="" onChange={(event) => { if (event.target.value) void cambiarEstado(pedido, event.target.value as EstadoPedido); event.currentTarget.value = ''; }} className="rounded-lg border border-stone-300 px-2 py-2 text-xs text-stone-800"><option value="">Cambiar estado</option><option value="ORDEN_DESPACHO">Orden de despacho</option><option value="DESPACHADO">Despachado</option><option value="ANULADO">Anular pedido</option></select>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination page={paginaPedidos.page} totalPages={paginaPedidos.totalPages} totalRows={paginaPedidos.totalRows} onPageChange={paginaPedidos.setPage} />
+          </>
+        )}
+      </section>
       {modal && <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"><form onSubmit={guardar} className="max-h-[94vh] w-full max-w-3xl space-y-5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"><div className="flex items-center justify-between border-b border-stone-200 pb-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Comercialización</p><h2 className="text-lg font-bold text-stone-900">Registrar pedido</h2></div><button type="button" onClick={() => setModal(false)} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"><X className="h-5 w-5" /></button></div>{error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}<div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-stone-700">Número de pedido<input required value={formulario.numero_pedido} onChange={(e) => actualizar({ numero_pedido: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Cliente<select required value={formulario.cliente_id} onChange={(e) => actualizar({ cliente_id: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona un cliente</option>{clientes.map((item) => <option key={item.id} value={item.id}>{item.nombre} · {item.documento}</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Producto<select required value={formulario.producto_id} onChange={(e) => actualizar({ producto_id: e.target.value, presentacion_id: '', lote_id: '', estiba_id: '' })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona un producto</option>{productos.filter((item) => item.categoria === 'ARROZ_PILADO').map((item) => <option key={item.id} value={item.id}>{item.codigo} · {item.nombre}</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Presentación<select required value={formulario.presentacion_id} onChange={(e) => actualizar({ presentacion_id: e.target.value, lote_id: '', estiba_id: '' })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona una presentación</option>{presentaciones.map((item) => <option key={item.id} value={item.id}>{item.codigo} · {item.nombre}</option>)}</select></label><label className="text-xs font-semibold text-stone-700 sm:col-span-2">Existencia aprobada<select value={`${formulario.lote_id}|${formulario.estiba_id}`} onChange={(e) => { const [lote_id, estiba_id] = e.target.value.split('|'); actualizar({ lote_id: lote_id === 'null' ? '' : lote_id, estiba_id }); }} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="|">Selecciona lote y estiba (opcional)</option>{stockOpciones.map((item) => <option key={`${item.lote_id}-${item.estiba_id}`} value={`${item.lote_id || 'null'}|${item.estiba_id}`}>{item.estiba_codigo} · {item.lote_id ? item.lote_id.slice(0, 8) : 'Sin lote'} · {item.kg_disponible.toLocaleString('es-PE')} kg</option>)}</select>{stockOpciones.length === 0 && formulario.producto_id && formulario.presentacion_id && <span className="mt-1 block text-xs text-red-700">No hay stock aprobado para esa combinación.</span>}</label><label className="text-xs font-semibold text-stone-700">Calibración<input required value={formulario.calibracion} onChange={(e) => actualizar({ calibracion: e.target.value })} placeholder="Ej. Extra" className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Sacos<input required type="number" min="1" step="1" value={formulario.sacos} onChange={(e) => actualizar({ sacos: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Kilogramos<input required type="number" min="0.01" step="0.01" value={formulario.kg} onChange={(e) => actualizar({ kg: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Precio por kg (S/)<input required type="number" min="0.01" step="0.01" value={formulario.precio_venta} onChange={(e) => actualizar({ precio_venta: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700 sm:col-span-2">Observaciones<textarea value={formulario.observaciones} onChange={(e) => actualizar({ observaciones: e.target.value })} rows={2} className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-900" /></label></div><div className="flex justify-end gap-2 border-t border-stone-200 pt-4"><button type="button" onClick={() => setModal(false)} className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700">Cancelar</button><button type="submit" disabled={guardando} className="min-h-11 rounded-xl bg-amber-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? 'Guardando...' : 'Registrar pedido'}</button></div></form></div>}
+      {pedidoDocumentos && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+          <section className="max-h-[94vh] w-full max-w-5xl space-y-4 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
+            <header className="flex items-start justify-between border-b border-stone-200 pb-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Pedido {pedidoDocumentos.numero_pedido}</p>
+                <h2 className="text-lg font-bold text-stone-900">Documentos internos de venta</h2>
+                <p className="mt-1 text-xs font-bold text-red-700">DOCUMENTO INTERNO - SIN VALIDEZ TRIBUTARIA</p>
+              </div>
+              <button type="button" onClick={cerrarDocumentos} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100" aria-label="Cerrar documentos">
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}
+            {puedeRegistrar && pedidoDocumentos.estado !== 'ANULADO' && (
+              <button
+                type="button"
+                onClick={() => void generarComprobante()}
+                disabled={procesandoDocumento}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#197348] px-4 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                <FileText className="h-4 w-4" />
+                {procesandoDocumento ? 'Procesando...' : 'Generar comprobante interno'}
+              </button>
+            )}
+            {cargandoDocumentos ? (
+              <p className="py-8 text-center text-sm text-stone-500">Cargando historial de documentos...</p>
+            ) : documentosVenta.length === 0 ? (
+              <p className="rounded-xl bg-stone-50 p-5 text-center text-sm text-stone-600">Este pedido aún no tiene documentos internos.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-sm">
+                  <thead className="bg-stone-50 text-xs font-semibold text-stone-600">
+                    <tr><th className="px-3 py-2.5">Documento</th><th className="px-3 py-2.5">Fecha Lima</th><th className="px-3 py-2.5">Importe</th><th className="px-3 py-2.5">Estado</th><th className="px-3 py-2.5">Acciones</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-200">
+                    {documentosVenta.map((documento) => (
+                      <tr key={documento.id}>
+                        <td className="px-3 py-3 font-semibold text-stone-900">
+                          {documento.tipo === 'ANULACION' ? 'Comprobante interno de anulación' : documento.tipo === 'NOTA_PEDIDO' ? 'Nota de pedido' : 'Comprobante interno de venta'}
+                          <span className="ml-2 font-mono text-xs font-normal text-stone-500">{documento.serie}-{String(documento.correlativo).padStart(8, '0')}</span>
+                        </td>
+                        <td className="px-3 py-3 text-stone-700">{documento.fecha_emision.replace('T', ' ')}</td>
+                        <td className="px-3 py-3 text-stone-700">{documento.moneda} {Number(documento.importe_total).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${documento.estado === 'ANULADO' ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}`}>{documento.estado}</span></td>
+                        <td className="px-3 py-3">
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => void mostrarPdf(documento)} disabled={procesandoDocumento} className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-stone-300 px-2 text-xs font-semibold text-stone-700 disabled:opacity-50">
+                              <Eye className="h-3.5 w-3.5" />Vista previa
+                            </button>
+                            {puedeRegistrar && documento.estado === 'EMITIDO' && documento.tipo !== 'ANULACION' && (
+                              <button type="button" onClick={() => { setError(null); setAnularDocumento(documento); }} disabled={procesandoDocumento} className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-red-200 px-2 text-xs font-semibold text-red-700 disabled:opacity-50">
+                                <Ban className="h-3.5 w-3.5" />Anular
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {anularDocumento && (
+              <form onSubmit={confirmarAnulacion} className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4">
+                <p className="text-sm font-semibold text-red-900">Anular {anularDocumento.serie}-{String(anularDocumento.correlativo).padStart(8, '0')}</p>
+                <label className="block text-xs font-semibold text-red-900">
+                  Motivo de anulación
+                  <textarea required minLength={3} value={motivoAnulacion} onChange={(event) => setMotivoAnulacion(event.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-stone-900" />
+                </label>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setAnularDocumento(null)} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700">Cancelar</button>
+                  <button type="submit" disabled={procesandoDocumento} className="rounded-lg bg-red-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Confirmar anulación</button>
+                </div>
+              </form>
+            )}
+            {pdfPreviewUrl && documentoPreview && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-semibold text-stone-900">Vista previa · {documentoPreview.serie}-{String(documentoPreview.correlativo).padStart(8, '0')}</h3>
+                  <button type="button" onClick={descargarPreview} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white">
+                    <Download className="h-4 w-4" />Descargar PDF
+                  </button>
+                </div>
+                <iframe title="Vista previa del documento interno" src={pdfPreviewUrl} className="h-[55vh] w-full rounded-xl border border-stone-200" />
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 };
