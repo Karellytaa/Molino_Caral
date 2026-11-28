@@ -103,8 +103,8 @@ const PlanillaContratos: React.FC<{ usuarioActual: PerfilUsuario }> = ({ usuario
 
 // Conserva la vista de contratos y añade navegación interna al módulo.
 export const Planillas: React.FC<{ usuarioActual: PerfilUsuario }> = ({ usuarioActual }) => {
-  const [vista, setVista] = useState<'contratos' | 'asistencia' | 'incidencias' | 'consolidado' | 'mensual' | 'liquidacion' | 'automatico' | 'beneficios'>('automatico');
-  const opciones = [ ['automatico','Proceso automático'], ['contratos','Personal y contratos'], ['asistencia','Asistencia'], ['incidencias','Incidencias'], ['consolidado','Consolidado mensual'], ['mensual','Planillas mensuales'], ['liquidacion','Descuentos y aportes'], ['beneficios','Beneficios sociales'] ] as const;
+  const [vista, setVista] = useState<'contratos' | 'asistencia' | 'incidencias' | 'consolidado' | 'mensual' | 'liquidacion' | 'automatico' | 'beneficios'>('asistencia');
+  const opciones = [ ['asistencia','Asistencia diaria'], ['automatico','Generar planilla'], ['contratos','Personal y contratos'], ['incidencias','Incidencias'], ['consolidado','Resumen mensual'], ['beneficios','Beneficios sociales'], ['mensual','Revisión manual'], ['liquidacion','Descuentos y aportes'] ] as const;
   if (!usuarioActual.activo || !usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_finanzas')) return <div className={panel}>Acceso no autorizado.</div>;
   return <div className="space-y-5">
     <nav aria-label="Secciones de planillas" className="flex flex-wrap gap-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-sm">
