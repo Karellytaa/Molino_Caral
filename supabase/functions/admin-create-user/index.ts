@@ -10,11 +10,11 @@ const corsHeaders = {
 };
 
 const rolesPermitidos = new Set([
-  'operario',
   'gerente_operaciones',
   'gerente_general',
   'gerente_comercial',
   'gerente_finanzas',
+  'gerente_acopio',
 ]);
 
 function respuesta(body: unknown, status = 200) {
@@ -24,7 +24,12 @@ function respuesta(body: unknown, status = 200) {
   });
 }
 
-function respuestaCreacion(perfil: any, roles: string[], usuarioMobile: any) {
+function respuestaCreacion(
+  perfil: any,
+  roles: string[],
+  usuarioMobile: any,
+  areasCodigos: string[]
+) {
   return respuesta({
     usuario: {
       id: perfil.id,
@@ -32,6 +37,8 @@ function respuestaCreacion(perfil: any, roles: string[], usuarioMobile: any) {
       nombre_completo: perfil.nombre_completo,
       dni: perfil.dni,
       cargo: perfil.cargo,
+      tipo_colaborador: perfil.tipo_colaborador,
+      areas_codigos: areasCodigos,
       telefono: perfil.telefono || '',
       activo: perfil.activo,
       roles,
@@ -104,6 +111,10 @@ Deno.serve(async (request) => {
   const nombre = String(payload.nombre_completo || '').trim();
   const dni = String(payload.dni || '').trim();
   const cargo = String(payload.cargo || '').trim();
+  const tipoColaborador = String(payload.tipo_colaborador || '').trim().toUpperCase();
+  const areasCodigos = Array.isArray(payload.areas_codigos)
+    ? [...new Set(payload.areas_codigos.map((codigo: unknown) => String(codigo).trim()).filter(Boolean))]
+    : [];
   const telefono = String(payload.telefono || '').trim();
   const roles = Array.isArray(payload.roles) ? [...new Set(payload.roles)] : [];
   const incidentApp = payload.incidentapp && typeof payload.incidentapp === 'object'
@@ -126,6 +137,11 @@ Deno.serve(async (request) => {
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !cargo || roles.length === 0) {
     return respuesta({ error: 'Completa el correo, cargo y al menos un rol.' }, 400);
+  }
+  if (!['GERENTE', 'EMPLEADO'].includes(tipoColaborador)
+      || (tipoColaborador === 'GERENTE') !== puedeGestionarIncidentes
+      || (tipoColaborador === 'GERENTE' ? areasCodigos.length < 1 : areasCodigos.length !== 1)) {
+    return respuesta({ error: 'Selecciona el tipo de colaborador y las áreas que le corresponden.' }, 400);
   }
   if (roles.some((rol) => !rolesPermitidos.has(rol))) {
     return respuesta({ error: 'Uno de los roles seleccionados no es válido.' }, 400);
@@ -188,6 +204,16 @@ Deno.serve(async (request) => {
     return respuesta({ error: 'No se pudieron resolver los roles seleccionados.' }, 400);
   }
 
+  const { data: areasData, error: areasError } = await adminClient
+    .from('areas_empresa')
+    .select('id, codigo')
+    .in('codigo', areasCodigos)
+    .eq('activa', true);
+  if (areasError || !areasData || areasData.length !== areasCodigos.length) {
+    console.error('No se pudieron resolver las áreas seleccionadas:', areasError?.message);
+    return respuesta({ error: 'Una o más áreas seleccionadas no existen o están inactivas.' }, 400);
+  }
+
   const [{ data: existentePorCorreo, error: correoError }, { data: existentePorDni, error: dniError }] = await Promise.all([
     adminClient.from('perfiles').select('*').eq('email', email).maybeSingle(),
     adminClient.from('perfiles').select('*').eq('dni', dni).maybeSingle(),
@@ -205,6 +231,7 @@ Deno.serve(async (request) => {
       && perfilExistente.dni === dni
       && perfilExistente.nombre_completo === nombre
       && perfilExistente.cargo === cargo
+      && perfilExistente.tipo_colaborador === tipoColaborador
       && (perfilExistente.telefono || '') === telefono
       && perfilExistente.activo === (payload.activo !== false);
     if (!coincidePerfil) {
@@ -268,6 +295,37 @@ Deno.serve(async (request) => {
       }
     }
 
+    const { data: asignacionesAreaActuales, error: areasActualesError } = await adminClient
+      .from('perfil_areas')
+      .select('area:areas_empresa!perfil_areas_area_id_fkey(codigo)')
+      .eq('usuario_id', perfilExistente.id);
+    if (areasActualesError) {
+      console.error('No se pudieron consultar las áreas del registro pendiente:', areasActualesError.message);
+      return respuesta({ error: 'No se pudieron verificar las áreas del colaborador existente.' }, 500);
+    }
+    const areasActuales = (asignacionesAreaActuales || [])
+      .map((asignacion) => asignacion.area?.codigo)
+      .filter(Boolean)
+      .sort();
+    const areasSolicitadas = [...areasCodigos].sort();
+    if (areasActuales.length > 0
+        && JSON.stringify(areasActuales) !== JSON.stringify(areasSolicitadas)) {
+      return respuesta({ error: 'El colaborador existente tiene áreas distintas a las seleccionadas. No se modificó su cuenta.' }, 409);
+    }
+    if (areasActuales.length === 0) {
+      const { error: completarAreasError } = await adminClient.from('perfil_areas').insert(
+        areasData.map((area) => ({
+          usuario_id: perfilExistente.id,
+          area_id: area.id,
+          asignado_por: actorData.user.id,
+        }))
+      );
+      if (completarAreasError) {
+        console.error('No se pudieron completar las áreas del registro pendiente:', completarAreasError.message);
+        return respuesta({ error: `No se pudieron completar las áreas del colaborador: ${completarAreasError.message}` }, 400);
+      }
+    }
+
     let mobileAccount = mobileExisting;
     if (mobileAccount && (
       mobileAccount.activo !== incidentAppActivo
@@ -311,7 +369,7 @@ Deno.serve(async (request) => {
       mobileAccount = insertedMobile;
     }
 
-    return respuestaCreacion(perfilExistente, roles, mobileAccount);
+    return respuestaCreacion(perfilExistente, roles, mobileAccount, areasCodigos);
   }
 
   const { data: miembroMobile, error: miembroMobileError } = await adminClient
@@ -342,6 +400,7 @@ Deno.serve(async (request) => {
     nombre_completo: nombre,
     dni,
     cargo,
+    tipo_colaborador: tipoColaborador,
     telefono: telefono || null,
     activo: payload.activo !== false,
   });
@@ -349,6 +408,20 @@ Deno.serve(async (request) => {
     const errorLimpieza = await eliminarCuentaCreada(userId);
     return respuesta({
       error: `No se pudo crear el perfil: ${perfilError.message}${errorLimpieza ? ` Además, falló la limpieza de la cuenta: ${errorLimpieza}` : ''}`,
+    }, 400);
+  }
+
+  const { error: areasAsignacionError } = await adminClient.from('perfil_areas').insert(
+    areasData.map((area) => ({
+      usuario_id: userId,
+      area_id: area.id,
+      asignado_por: actorData.user.id,
+    }))
+  );
+  if (areasAsignacionError) {
+    const errorLimpieza = await eliminarCuentaCreada(userId);
+    return respuesta({
+      error: `No se pudieron asignar las áreas: ${areasAsignacionError.message}${errorLimpieza ? ` Además, falló la limpieza de la cuenta: ${errorLimpieza}` : ''}`,
     }, 400);
   }
 
@@ -400,5 +473,5 @@ Deno.serve(async (request) => {
   if (mobileConsultadoError || !mobileCreado) {
     return respuesta({ error: 'El perfil ERP se creó, pero no se pudo confirmar la cuenta móvil.' }, 500);
   }
-  return respuestaCreacion(perfilCreado, roles, mobileCreado);
+  return respuestaCreacion(perfilCreado, roles, mobileCreado, areasCodigos);
 });

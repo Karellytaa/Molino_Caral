@@ -45,7 +45,7 @@ import { RolCodigo } from './types/erp';
 const permisosVista: Record<string, RolCodigo[]> = {
   SEDES: ['gerente_general'],
   CATALOGOS: ['gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
-  ACOPIO: ['operario', 'gerente_operaciones', 'gerente_general'],
+  ACOPIO: ['operario', 'gerente_operaciones', 'gerente_general', 'gerente_acopio'],
   PRODUCCION: ['operario', 'gerente_operaciones', 'gerente_general'],
   INVENTARIO: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'],
   ACTIVOS_TI: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],

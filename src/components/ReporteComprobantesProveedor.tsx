@@ -68,6 +68,7 @@ export const ReporteComprobantesProveedor: React.FC<ReporteComprobantesProveedor
     'operario',
     'gerente_operaciones',
     'gerente_general',
+    'gerente_acopio',
   ]);
 
   const consultar = async (event: React.FormEvent) => {

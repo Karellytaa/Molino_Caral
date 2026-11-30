@@ -45,10 +45,19 @@ test('Regla 1 y 2: permisos por roles se suman correctamente', () => {
       codigo: 'IF-09',
       nombre: 'Recepción de cáscara',
       modulo: 'Acopio y Costos',
-      rolesPermitidos: ['operario'],
+      rolesPermitidos: ['operario', 'gerente_acopio'],
       etapa: 2,
       habilitadaEtapa1: false,
       descripcionCorta: 'Recepción en balanza',
+    },
+    {
+      codigo: 'IF-10',
+      nombre: 'Cotización por Fanega',
+      modulo: 'Acopio y Costos',
+      rolesPermitidos: ['gerente_general'],
+      etapa: 2,
+      habilitadaEtapa1: false,
+      descripcionCorta: 'Precio por fanega',
     },
     {
       codigo: 'IF-14',
@@ -78,6 +87,8 @@ test('Regla 1 y 2: permisos por roles se suman correctamente', () => {
     tienePermisoPorRoles(['operario', 'gerente_general'], ['gerente_general']),
     true
   );
+  const interfacesAcopio = filtrarInterfacesPorRoles(interfacesPrueba, ['gerente_acopio']);
+  assert.deepEqual(interfacesAcopio.map((i) => i.codigo), ['IF-09']);
 });
 
 test('IF-01 e IF-02: validaciones de formularios rechazan datos inválidos', () => {
@@ -91,6 +102,8 @@ test('IF-01 e IF-02: validaciones de formularios rechazan datos inválidos', () 
     dni: '45891234',
     email: 'jperez@molinocaral.pe',
     cargo: 'Operario',
+    tipo_colaborador: 'EMPLEADO',
+    areas_codigos: ['OPERACIONES'],
     telefono: '979112233',
     activo: true,
     roles: [],
@@ -103,6 +116,8 @@ test('IF-01 e IF-02: validaciones de formularios rechazan datos inválidos', () 
     dni: '1234',
     email: 'jperez@molinocaral.pe',
     cargo: 'Operario',
+    tipo_colaborador: 'EMPLEADO',
+    areas_codigos: ['OPERACIONES'],
     telefono: '979112233',
     activo: true,
     roles: ['operario'],
@@ -116,11 +131,43 @@ test('IF-01 e IF-02: validaciones de formularios rechazan datos inválidos', () 
     email: 'jperez@molinocaral.pe',
     password: 'caral2026',
     cargo: 'Operario',
+    tipo_colaborador: 'EMPLEADO',
+    areas_codigos: ['OPERACIONES'],
     telefono: '979112233',
     activo: true,
     roles: ['operario'],
   });
   assert.equal(ok, null);
+
+  const empleadoConVariasAreas = validarFormularioUsuario({
+    nombre_completo: 'Juan Pérez',
+    dni: '45891234',
+    email: 'jperez@molinocaral.pe',
+    password: 'caral2026',
+    cargo: 'Empleado',
+    tipo_colaborador: 'EMPLEADO',
+    areas_codigos: ['OPERACIONES', 'TI'],
+    telefono: '979112233',
+    activo: true,
+    roles: ['operario'],
+    puede_gestionar_incidentes: false,
+  });
+  assert.notEqual(empleadoConVariasAreas, null);
+
+  const gerenteConAreas = validarFormularioUsuario({
+    nombre_completo: 'Ana Pérez',
+    dni: '45891235',
+    email: 'aperez@molinocaral.pe',
+    password: 'caral2026',
+    cargo: 'Gerente de área',
+    tipo_colaborador: 'GERENTE',
+    areas_codigos: ['COMERCIAL', 'FINANZAS'],
+    telefono: '979112233',
+    activo: true,
+    roles: ['gerente_comercial'],
+    puede_gestionar_incidentes: true,
+  });
+  assert.equal(gerenteConAreas, null);
 });
 
 test('Regla 9 y 15: filtrado de avisos por rol y filtrado de bitácora', () => {

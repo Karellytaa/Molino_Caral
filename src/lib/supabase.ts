@@ -2,12 +2,14 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import {
   AVISOS_SEMILLA,
+  AREAS_EMPRESA_SEMILLA,
   BITACORA_SEMILLA,
   ROLES_SEMILLA,
   USUARIOS_SEMILLA,
 } from '../data/seedData';
 import {
   AvisoSistema,
+  AreaEmpresa,
   CuentaColaboradorIncidentApp,
   EmpresaIncidentApp,
   EmpresaSedeIncidentApp,
@@ -161,9 +163,10 @@ export async function obtenerPerfilSesionERP(): Promise<PerfilUsuario | null> {
     nombre_completo: nombreCompleto,
     dni: perfil.dni,
     cargo: perfil.cargo,
+    tipo_colaborador: perfil.tipo_colaborador || 'EMPLEADO',
     telefono: perfil.telefono || '',
     activo: perfil.activo,
-    roles: roles.length > 0 ? roles : ['operario'],
+    roles,
     creado_en: perfil.creado_en,
     actualizado_en: perfil.actualizado_en,
   };
@@ -236,7 +239,7 @@ export async function iniciarSesionERP(
       cargo: perfil.cargo,
       telefono: perfil.telefono || '',
       activo: perfil.activo,
-      roles: rolesExtraidos.length > 0 ? rolesExtraidos : ['operario'],
+      roles: rolesExtraidos,
       creado_en: perfil.creado_en,
       actualizado_en: perfil.actualizado_en,
     };
@@ -261,18 +264,38 @@ export async function solicitarRecuperacionContrasena(email: string): Promise<vo
  */
 export async function listarUsuariosERP(): Promise<PerfilUsuario[]> {
   if (supabase) {
-    const { data, error } = await supabase
-      .from('perfiles')
-      .select('*, usuario_roles!usuario_roles_usuario_id_fkey(roles(codigo))')
-      .order('creado_en', { ascending: true });
+    const [{ data, error }, { data: areas, error: areasError }] = await Promise.all([
+      supabase
+        .from('perfiles')
+        .select('*, usuario_roles!usuario_roles_usuario_id_fkey(roles(codigo))')
+        .order('creado_en', { ascending: true }),
+      supabase
+        .from('perfil_areas')
+        .select('usuario_id, area:areas_empresa!perfil_areas_area_id_fkey(codigo)'),
+    ]);
 
     if (error) throw new Error(error.message);
+    if (areasError) {
+      throw new Error(`No se pudieron cargar las áreas de colaboradores: ${areasError.message}`);
+    }
+    const areasPorUsuario = new Map<string, string[]>();
+    for (const asignacion of areas || []) {
+      const relacion = asignacion.area as { codigo?: string } | { codigo?: string }[] | null;
+      const codigo = Array.isArray(relacion) ? relacion[0]?.codigo : relacion?.codigo;
+      if (!codigo) continue;
+      areasPorUsuario.set(asignacion.usuario_id, [
+        ...(areasPorUsuario.get(asignacion.usuario_id) || []),
+        codigo,
+      ]);
+    }
     return (data || []).map((row: Record<string, any>) => ({
       id: row.id,
       email: row.email,
       nombre_completo: row.nombre_completo,
       dni: row.dni,
       cargo: row.cargo,
+      tipo_colaborador: row.tipo_colaborador || 'EMPLEADO',
+      areas_codigos: areasPorUsuario.get(row.id) || [],
       telefono: row.telefono || '',
       activo: row.activo,
       roles: (row.usuario_roles || [])
@@ -284,6 +307,20 @@ export async function listarUsuariosERP(): Promise<PerfilUsuario[]> {
   }
 
   return leerLocal<PerfilUsuario[]>(STORAGE_KEYS.USUARIOS, USUARIOS_SEMILLA);
+}
+
+export async function listarAreasEmpresaERP(): Promise<AreaEmpresa[]> {
+  if (!supabase) {
+    return AREAS_EMPRESA_SEMILLA.map((area) => ({ ...area }));
+  }
+  const { data, error } = await supabase
+    .from('areas_empresa')
+    .select('id, codigo, nombre, area_padre_id, orden')
+    .eq('activa', true)
+    .order('orden')
+    .order('nombre');
+  if (error) throw new Error(`No se pudieron cargar las áreas del molino: ${error.message}`);
+  return (data || []) as AreaEmpresa[];
 }
 
 /**
@@ -311,26 +348,24 @@ export async function guardarUsuarioYRolesRPC(
       p_telefono: input.telefono,
       p_activo: input.activo,
       p_roles_codigos: input.roles,
+      p_tipo_colaborador: input.tipo_colaborador,
+      p_areas_codigos: input.areas_codigos,
+      p_gestionar_incidentapp: Boolean(input.incidentapp_gestionar),
+      p_incidentapp_activo: input.incidentapp_activo === true,
+      p_rol_incidentapp: input.rol_incidentapp || null,
+      p_empresa_id: input.empresa_id || null,
+      p_sucursal_id: input.sucursal_id || null,
+      p_puede_gestionar_incidentes: input.puede_gestionar_incidentes === true,
     };
-    if (input.incidentapp_gestionar) {
-      const { error } = await supabase.rpc('rpc_actualizar_usuario_y_roles_incidentapp_con_permisos', {
-        ...parametrosERP,
-        p_gestionar_incidentapp: true,
-        p_incidentapp_activo: input.incidentapp_activo === true,
-        p_rol_incidentapp: input.rol_incidentapp || null,
-        p_empresa_id: input.empresa_id || null,
-        p_sucursal_id: input.sucursal_id || null,
-        p_puede_gestionar_incidentes: input.puede_gestionar_incidentes === true,
-      });
-      if (error) {
-        const detalle = error.message.includes('rpc_actualizar_usuario_y_roles_incidentapp_con_permisos')
-          ? 'Aplica la migración 17 de permisos de gestión de incidentes en Supabase antes de guardar el acceso móvil.'
-          : error.message;
-        throw new Error(`No se pudo guardar el colaborador y su acceso móvil: ${detalle}`);
-      }
-    } else {
-      const { error } = await supabase.rpc('rpc_actualizar_usuario_y_roles', parametrosERP);
-      if (error) throw new Error(`Error en RPC rpc_actualizar_usuario_y_roles: ${error.message}`);
+    const { error } = await supabase.rpc(
+      'rpc_actualizar_usuario_y_roles_incidentapp_con_areas',
+      parametrosERP
+    );
+    if (error) {
+      const detalle = error.message.includes('rpc_actualizar_usuario_y_roles_incidentapp_con_areas')
+        ? 'Aplica la migración 31 de áreas de empresa y gestión de incidentes antes de guardar colaboradores.'
+        : error.message;
+      throw new Error(`No se pudo guardar el colaborador y sus áreas: ${detalle}`);
     }
 
     const usuariosActualizados = await listarUsuariosERP();
@@ -349,6 +384,8 @@ export async function guardarUsuarioYRolesRPC(
         nombre_completo: input.nombre_completo.trim(),
         dni: input.dni.trim(),
         cargo: input.cargo.trim(),
+        tipo_colaborador: input.tipo_colaborador,
+        areas_codigos: input.areas_codigos,
         telefono: input.telefono.trim(),
         activo: input.activo,
         roles: input.roles,
@@ -407,6 +444,8 @@ export async function guardarUsuarioYRolesRPC(
       nombre_completo: input.nombre_completo.trim(),
       dni: input.dni.trim(),
       cargo: input.cargo.trim(),
+      tipo_colaborador: input.tipo_colaborador,
+      areas_codigos: [...input.areas_codigos],
       telefono: input.telefono.trim(),
       activo: input.activo,
       roles: [...input.roles],
@@ -463,6 +502,8 @@ export async function guardarUsuarioYRolesRPC(
       nombre_completo: input.nombre_completo.trim(),
       dni: input.dni.trim(),
       cargo: input.cargo.trim(),
+      tipo_colaborador: input.tipo_colaborador,
+      areas_codigos: [...input.areas_codigos],
       telefono: input.telefono.trim(),
       activo: input.activo,
       roles: [...input.roles],

@@ -81,7 +81,11 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
   const [precioFanega, setPrecioFanega] = useState('');
   const [guardandoCotizacion, setGuardandoCotizacion] = useState(false);
   const [loteComprobantes, setLoteComprobantes] = useState<LoteCascara | null>(null);
-  const puedeRegistrar = tienePermisoPorRoles(usuarioActual.roles, ['operario', 'gerente_general']);
+  const puedeRegistrar = tienePermisoPorRoles(usuarioActual.roles, [
+    'operario',
+    'gerente_general',
+    'gerente_acopio',
+  ]);
   const puedeCotizar = tienePermisoPorRoles(usuarioActual.roles, ['gerente_general']);
 
   const cargar = async () => {
