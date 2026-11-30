@@ -2,25 +2,30 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   Edit3,
   Lock,
+  MapPin,
   Plus,
   RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   UserPlus,
   X,
 } from 'lucide-react';
 import {
   crearTecnicoIncidentApp,
   obtenerCuentaColaboradorIncidentApp,
+  listarAreasEmpresaERP,
   listarEmpresasIncidentApp,
   listarSucursalesIncidentApp,
   listarTecnicosIncidentApp,
 } from '../lib/supabase';
 import {
   CuentaColaboradorIncidentApp,
+  AreaEmpresa,
   EmpresaIncidentApp,
   FormularioTecnicoIncidentApp,
   FormularioUsuarioInput,
@@ -29,6 +34,7 @@ import {
   RolIncidentApp,
   SucursalIncidentApp,
   TecnicoIncidentApp,
+  TipoColaborador,
 } from '../types/erp';
 import {
   ROLES_SEMILLA,
@@ -49,11 +55,24 @@ interface IF02UsuariosRolesProps {
 }
 
 const ETIQUETA_ROL: Record<RolCodigo, string> = {
-  operario: 'Operario de Planta / Garita',
+  operario: 'Rol operativo anterior',
   gerente_operaciones: 'Gerente de Operaciones',
   gerente_general: 'Gerente General',
   gerente_comercial: 'Gerente Comercial',
   gerente_finanzas: 'Gerente de Finanzas',
+  gerente_acopio: 'Gerente de Acopio',
+};
+
+const ETIQUETA_AREA: Record<string, string> = {
+  TI: 'TI',
+  COMERCIAL: 'Comercial',
+  ACOPIO: 'Acopio',
+  FINANZAS: 'Finanzas',
+  OPERACIONES: 'Operaciones',
+  PRODUCCION_CALIDAD: 'Producción y Calidad',
+  LINEA_MOLIENDA_PAJILLA: 'Línea de molienda de pajilla',
+  LINEA_PILADO: 'Línea de pilado',
+  LINEA_ANEJADO: 'Línea de añejado',
 };
 
 interface UsuarioTablaIF02 extends PerfilUsuario {
@@ -80,6 +99,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
   const [exitoConBitacora, setExitoConBitacora] = useState(true);
   const [cargandoCatalogosIncidentApp, setCargandoCatalogosIncidentApp] = useState(false);
   const [errorCatalogosIncidentApp, setErrorCatalogosIncidentApp] = useState<string | null>(null);
+  const [areasEmpresa, setAreasEmpresa] = useState<AreaEmpresa[]>([]);
+  const [cargandoAreas, setCargandoAreas] = useState(false);
+  const [errorAreas, setErrorAreas] = useState<string | null>(null);
   const [empresasIncidentApp, setEmpresasIncidentApp] = useState<EmpresaIncidentApp[]>([]);
   const [sucursalesIncidentApp, setSucursalesIncidentApp] = useState<SucursalIncidentApp[]>([]);
   const [cuentaMovilInicial, setCuentaMovilInicial] = useState<CuentaColaboradorIncidentApp | null>(null);
@@ -101,15 +123,22 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     nombre_completo: '',
     dni: '',
     cargo: '',
+    tipo_colaborador: 'EMPLEADO',
+    areas_codigos: [],
     telefono: '',
     activo: true,
-    roles: ['operario'],
+    roles: [],
     incidentapp_activo: true,
     puede_gestionar_incidentes: false,
   });
 
   const tieneAccesoRLS = tienePermisoPorRoles(usuarioActual.roles, ['gerente_general']);
   const esAdminGlobalMovil = cuentaMovilInicial?.rol === 'ADMIN_GLOBAL';
+  const resumenAreas = formData.areas_codigos.length === 0
+    ? 'Sin áreas seleccionadas'
+    : formData.areas_codigos
+      .map((codigo) => ETIQUETA_AREA[codigo] || codigo)
+      .join(', ');
 
   const cargarTecnicos = useCallback(async () => {
     setCargandoTecnicos(true);
@@ -168,7 +197,10 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       u.nombre_completo.toLowerCase().includes(q) ||
       u.dni.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
-      u.cargo.toLowerCase().includes(q)
+      u.cargo.toLowerCase().includes(q) ||
+      (u.areas_codigos || []).some((codigo) =>
+        (ETIQUETA_AREA[codigo] || codigo).toLowerCase().includes(q)
+      )
     );
   }), [busqueda, filtroRol, filasUsuarios]);
   const paginaUsuarios = useTablePagination(usuariosFiltrados);
@@ -208,16 +240,20 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
   const abrirModalNuevo = async () => {
     setErrorFormulario(null);
     setErrorCatalogosIncidentApp(null);
+    setErrorAreas(null);
+    setAreasEmpresa([]);
     setCuentaMovilInicial(null);
     const nuevoFormulario: FormularioUsuarioInput = {
       id: undefined,
       email: '',
       nombre_completo: '',
       dni: '',
-      cargo: 'Operario de Planta',
+      cargo: 'Empleado',
+      tipo_colaborador: 'EMPLEADO',
+      areas_codigos: [],
       telefono: '',
       activo: true,
-      roles: ['operario'],
+      roles: [],
       incidentapp_activo: true,
       puede_gestionar_incidentes: false,
       rol_incidentapp: 'EMPLEADO',
@@ -227,13 +263,17 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     setFormData(nuevoFormulario);
     setModalAbierto(true);
     setCargandoCatalogosIncidentApp(true);
+    setCargandoAreas(true);
     try {
-      const [empresas, sucursales] = await Promise.all([
+      const [empresas, sucursales, areas] = await Promise.all([
         listarEmpresasIncidentApp(),
         listarSucursalesIncidentApp(),
+        listarAreasEmpresaERP(),
       ]);
       setEmpresasIncidentApp(empresas);
       setSucursalesIncidentApp(sucursales);
+      setAreasEmpresa(areas);
+      setErrorAreas(null);
       const empresaId = empresas[0]?.id || '';
       setFormData((actual) => ({
         ...actual,
@@ -246,34 +286,44 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
         );
       }
     } catch (error) {
+      setErrorAreas(error instanceof Error ? error.message : 'No se pudieron cargar las áreas del molino.');
       setErrorCatalogosIncidentApp(
         error instanceof Error ? error.message : 'No se pudieron cargar las empresas y sucursales móviles.'
       );
     } finally {
       setCargandoCatalogosIncidentApp(false);
+      setCargandoAreas(false);
     }
   };
 
   const abrirModalEditar = async (u: UsuarioTablaIF02) => {
     setErrorFormulario(null);
     setErrorCatalogosIncidentApp(null);
+    setErrorAreas(null);
+    setAreasEmpresa([]);
     setFormData({
       id: u.id,
       email: u.email,
       nombre_completo: u.nombre_completo,
       dni: u.dni,
       cargo: u.cargo,
+      tipo_colaborador: u.tipo_colaborador || 'EMPLEADO',
+      areas_codigos: [...(u.areas_codigos || [])],
       telefono: u.telefono,
       activo: u.activo,
-      roles: [...u.roles],
+      roles: u.roles.filter((rol) => rol !== 'operario'),
       incidentapp_activo: undefined,
-      puede_gestionar_incidentes: false,
+      puede_gestionar_incidentes: u.tipo_colaborador === 'GERENTE',
       password: '',
     });
     setModalAbierto(true);
     setCargandoCatalogosIncidentApp(true);
+    setCargandoAreas(true);
+    setErrorAreas(null);
     setCuentaMovilInicial(null);
     try {
+      const areas = await listarAreasEmpresaERP();
+      setAreasEmpresa(areas);
       if (u.tecnicoMovil) {
         setCuentaMovilInicial({
           id: u.tecnicoMovil.id,
@@ -288,7 +338,10 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
         setFormData((actual) => ({
           ...actual,
           incidentapp_activo: undefined,
+          tipo_colaborador: 'EMPLEADO',
+          areas_codigos: u.areas_codigos?.length === 1 ? [...u.areas_codigos] : [],
           puede_gestionar_incidentes: false,
+          cargo: 'Empleado',
           rol_incidentapp: undefined,
           empresa_id: undefined,
           sucursal_id: undefined,
@@ -298,6 +351,14 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
 
       const cuentaMovil = await obtenerCuentaColaboradorIncidentApp(u.id);
       setCuentaMovilInicial(cuentaMovil);
+      if (cuentaMovil) {
+        setFormData((actual) => ({
+          ...actual,
+          tipo_colaborador: cuentaMovil.puede_gestionar_incidentes ? 'GERENTE' : 'EMPLEADO',
+          puede_gestionar_incidentes: cuentaMovil.puede_gestionar_incidentes,
+          cargo: cuentaMovil.puede_gestionar_incidentes ? 'Gerente de área' : 'Empleado',
+        }));
+      }
       if (cuentaMovil?.rol === 'ADMIN_GLOBAL') {
         setEmpresasIncidentApp([]);
         setSucursalesIncidentApp([]);
@@ -305,6 +366,8 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
           ...actual,
           incidentapp_activo: cuentaMovil.activo,
           puede_gestionar_incidentes: cuentaMovil.puede_gestionar_incidentes,
+          tipo_colaborador: cuentaMovil.puede_gestionar_incidentes ? 'GERENTE' : 'EMPLEADO',
+          cargo: cuentaMovil.puede_gestionar_incidentes ? 'Gerente de área' : 'Empleado',
           rol_incidentapp: 'ADMIN_GLOBAL',
           empresa_id: '',
           sucursal_id: '',
@@ -322,7 +385,14 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       setFormData((actual) => ({
         ...actual,
         incidentapp_activo: cuentaMovil?.activo ?? false,
-        puede_gestionar_incidentes: cuentaMovil?.puede_gestionar_incidentes ?? false,
+        puede_gestionar_incidentes: cuentaMovil?.puede_gestionar_incidentes
+          ?? u.tipo_colaborador === 'GERENTE',
+        tipo_colaborador: cuentaMovil
+          ? cuentaMovil.puede_gestionar_incidentes ? 'GERENTE' : 'EMPLEADO'
+          : u.tipo_colaborador || 'EMPLEADO',
+        cargo: cuentaMovil?.puede_gestionar_incidentes || u.tipo_colaborador === 'GERENTE'
+          ? 'Gerente de área'
+          : 'Empleado',
         rol_incidentapp: cuentaMovil?.rol && cuentaMovil.rol !== 'TECNICO'
           ? cuentaMovil.rol
           : 'EMPLEADO',
@@ -338,11 +408,13 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       }
     } catch (error) {
       setCuentaMovilInicial(null);
+      setErrorAreas(error instanceof Error ? error.message : 'No se pudieron cargar las áreas del molino.');
       setErrorCatalogosIncidentApp(
         error instanceof Error ? error.message : 'No se pudo consultar la cuenta de IncidentApp.'
       );
     } finally {
       setCargandoCatalogosIncidentApp(false);
+      setCargandoAreas(false);
     }
   };
 
@@ -432,6 +504,86 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     });
   };
 
+  const cambiarTipoColaborador = (tipo: TipoColaborador) => {
+    setFormData((actual) => {
+      const esGerente = tipo === 'GERENTE';
+      const areasAsignadas = !esGerente && actual.areas_codigos.length > 1
+        ? [actual.areas_codigos[0]]
+        : actual.areas_codigos;
+      return {
+        ...actual,
+        tipo_colaborador: tipo,
+        cargo: esGerente ? 'Gerente de área' : 'Empleado',
+        puede_gestionar_incidentes: esGerente,
+        areas_codigos: areasAsignadas,
+      };
+    });
+  };
+
+  const alternarAreaColaborador = (codigo: string) => {
+    setFormData((actual) => {
+      if (actual.tipo_colaborador === 'EMPLEADO') {
+        return { ...actual, areas_codigos: [codigo] };
+      }
+      const asignadas = actual.areas_codigos.includes(codigo)
+        ? actual.areas_codigos.filter((area) => area !== codigo)
+        : [...actual.areas_codigos, codigo];
+      return { ...actual, areas_codigos: asignadas };
+    });
+  };
+
+  const renderArea = (area: AreaEmpresa): React.ReactNode => {
+    const subareas = areasEmpresa
+      .filter((item) => item.area_padre_id === area.id)
+      .sort((a, b) => a.orden - b.orden);
+    const seleccionada = formData.areas_codigos.includes(area.codigo);
+
+    return (
+      <div key={area.id} className={subareas.length > 0 ? 'space-y-2' : undefined}>
+        <label
+          className={`group min-h-[46px] rounded-xl border px-3 py-2.5 flex items-center gap-3 cursor-pointer transition-all focus-within:ring-2 focus-within:ring-[#197348]/20 ${
+            seleccionada
+              ? 'border-[#197348] bg-[#eaf3ec] shadow-sm'
+              : 'border-stone-200 bg-white hover:border-[#9ab9a4] hover:bg-[#fbfdfb]'
+          }`}
+        >
+          <input
+            type={formData.tipo_colaborador === 'GERENTE' ? 'checkbox' : 'radio'}
+            name="area-colaborador"
+            checked={seleccionada}
+            onChange={() => alternarAreaColaborador(area.codigo)}
+            className="sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className={`w-5 h-5 shrink-0 border-2 flex items-center justify-center ${
+              formData.tipo_colaborador === 'GERENTE' ? 'rounded-md' : 'rounded-full'
+            } ${
+              seleccionada
+                ? 'border-[#197348] bg-[#197348] text-white'
+                : 'border-stone-300 bg-white group-hover:border-[#79a98a]'
+            }`}
+          >
+            {seleccionada && <CheckCircle2 className="w-3.5 h-3.5" />}
+          </span>
+          <span className={`min-w-0 flex-1 text-sm ${seleccionada ? 'font-semibold text-[#145A38]' : 'font-medium text-stone-800'}`}>
+            {area.nombre}
+          </span>
+          {subareas.length > 0 && (
+            <span className="shrink-0 rounded-full bg-stone-100 px-2.5 py-1 text-[10px] font-semibold text-stone-600">
+              {subareas.length} {subareas.length === 1 ? 'subárea' : 'subáreas'}
+            </span>
+          )}
+        </label>
+        {subareas.length > 0 && (
+          <div className="ml-3 sm:ml-5 space-y-2 border-l-2 border-[#dce9df] py-1 pl-3 sm:pl-4">
+            {subareas.map(renderArea)}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const manejarGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!esAdminGlobalMovil && (!formData.id || formData.incidentapp_activo !== undefined) && (
@@ -444,6 +596,10 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       cargandoCatalogosIncidentApp || errorCatalogosIncidentApp
     )) {
       setErrorFormulario(errorCatalogosIncidentApp || 'Espera a que se carguen las empresas y sucursales móviles.');
+      return;
+    }
+    if (cargandoAreas || errorAreas || areasEmpresa.length === 0) {
+      setErrorFormulario(errorAreas || 'Espera a que se cargue el catálogo de áreas del molino.');
       return;
     }
     const errorVal = validarFormularioUsuario(formData);
@@ -568,7 +724,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               aria-label="Buscar colaborador por nombre, DNI o correo"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por nombre, DNI o cargo..."
+              placeholder="Buscar por nombre, DNI, correo o área..."
               className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-stone-300 bg-stone-50/60 text-sm text-stone-900 focus:bg-white focus:border-amber-700 focus:outline-none"
             />
           </div>
@@ -581,11 +737,11 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
           >
             {[
               { id: 'TODOS', label: 'Todos' },
-              { id: 'operario', label: 'Operario' },
               { id: 'gerente_operaciones', label: 'G. Operaciones' },
               { id: 'gerente_general', label: 'G. General' },
               { id: 'gerente_comercial', label: 'G. Comercial' },
               { id: 'gerente_finanzas', label: 'G. Finanzas' },
+              { id: 'gerente_acopio', label: 'G. Acopio' },
               { id: 'TECNICO', label: 'Técnico' },
             ].map((tab) => (
               <button
@@ -613,7 +769,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               <tr className="bg-stone-50 border-b border-stone-200 text-xs font-semibold text-stone-600">
                 <th className="py-3.5 px-4">Colaborador</th>
                 <th className="py-3.5 px-4">DNI / Teléfono</th>
-                <th className="py-3.5 px-4">Cargo</th>
+                <th className="py-3.5 px-4">Responsabilidad / áreas</th>
                 <th className="py-3.5 px-4">Roles ERP / móvil</th>
                 <th className="py-3.5 px-4">Estado</th>
                 <th className="py-3.5 px-4 text-right">Acción</th>
@@ -630,15 +786,19 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     <div>DNI: {u.dni || '—'}</div>
                     <div className="text-stone-500">Tel: {u.telefono || '—'}</div>
                   </td>
-                  <td className="py-3.5 px-4 text-stone-700">{u.cargo}</td>
+                  <td className="py-3.5 px-4 text-stone-700">
+                    <div className="font-semibold">
+                      {u.tipo_colaborador === 'GERENTE' ? 'Gerente / jefe de área' : 'Empleado normal'}
+                    </div>
+                    <div className="mt-1 text-xs text-stone-500">
+                      {(u.areas_codigos || []).map((codigo) => ETIQUETA_AREA[codigo] || codigo).join(', ') || 'Sin área asignada'}
+                    </div>
+                  </td>
                   <td className="py-3.5 px-4">
                     {u.roles.length > 0 ? (
                       <>
                         <div className="text-xs font-semibold text-amber-900">
                           {u.roles.map((r) => ETIQUETA_ROL[r] || r).join(' + ')}
-                        </div>
-                        <div className="text-[11px] font-mono text-stone-500 mt-0.5">
-                          {u.roles.join(' · ')}
                         </div>
                       </>
                     ) : null}
@@ -671,7 +831,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                         className="min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 hover:border-stone-900 bg-white text-stone-900 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        <span>Editar roles</span>
+                        <span>Editar colaborador</span>
                       </button>
                     )}
                   </td>
@@ -697,12 +857,17 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 </div>
                 <h3 className="text-base font-bold text-stone-900">{u.nombre_completo}</h3>
                 <p className="text-xs font-mono text-stone-500">{u.email}</p>
-                <p className="text-xs text-stone-600">{u.cargo}</p>
+                <p className="text-xs text-stone-700 font-semibold">
+                  {u.tipo_colaborador === 'GERENTE' ? 'Gerente / jefe de área' : 'Empleado normal'}
+                </p>
+                <p className="text-xs text-stone-500">
+                  Áreas: {(u.areas_codigos || []).map((codigo) => ETIQUETA_AREA[codigo] || codigo).join(', ') || 'Sin área asignada'}
+                </p>
               </div>
             </div>
 
             <div className="text-xs text-stone-700 bg-stone-50 p-3 rounded-xl border border-stone-200/70">
-              <span className="text-stone-500 block mb-0.5">Roles ERP / móvil:</span>
+              <span className="text-stone-500 block mb-0.5">Permisos ERP / móvil:</span>
               {u.roles.length > 0 && (
                 <span className="font-semibold text-amber-900 block">
                   {u.roles.map((r) => ETIQUETA_ROL[r] || r).join(' + ')}
@@ -726,7 +891,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-semibold flex items-center justify-center gap-2"
               >
                 <Edit3 className="w-4 h-4" />
-                <span>Editar roles de {u.nombre_completo.split(' ')[0]}</span>
+                <span>Editar a {u.nombre_completo.split(' ')[0]}</span>
               </button>
             )}
           </div>
@@ -852,6 +1017,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   />
                 </div>
 
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
                 {!formData.id && (
                   <div>
                     <label
@@ -877,29 +1043,6 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     </p>
                   </div>
                 )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
-                <div>
-                  <label
-                    htmlFor="campo-cargo"
-                    className="block text-xs font-semibold text-stone-700 mb-1"
-                  >
-                    Cargo en Molino Caral (puesto de trabajo) *
-                  </label>
-                  <input
-                    id="campo-cargo"
-                    type="text"
-                    value={formData.cargo}
-                    onChange={(e) => setFormData({ ...formData, cargo: e.target.value })}
-                    placeholder="Ej. Jefe de Turno / Balanza"
-                    className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
-                  />
-                  <p className="text-[11px] text-stone-500 mt-1">
-                    Escribe su puesto, por ejemplo “Operario de Planta”, “Técnico de Mantenimiento” o “Jefe de Turno”. No es un rol de acceso.
-                  </p>
-                </div>
-
                 <div>
                   <span className="block text-xs font-semibold text-stone-700 mb-1">
                     Estado de acceso
@@ -923,100 +1066,208 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     Este estado controla únicamente el acceso al ERP.
                   </p>
                 </div>
+                </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between gap-3 mb-2">
-                  <span className="block text-xs font-bold text-stone-800">
-                    Roles asignados *
+              <details className="group rounded-2xl border border-[#c9ded0] bg-[#fffdf7] overflow-hidden">
+                <summary className="flex min-h-[76px] cursor-pointer list-none items-center gap-3 px-4 py-3.5 transition-colors hover:bg-[#f8fbf8] [&::-webkit-details-marker]:hidden">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf3ec] text-[#197348]">
+                    <MapPin className="h-5 w-5" />
                   </span>
-                  <span className="text-[11px] text-stone-500">
-                    Selecciona uno o varios
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-stone-900">Áreas del colaborador (ERP)</span>
+                    <span className="mt-0.5 block truncate text-xs text-stone-600">{resumenAreas}</span>
                   </span>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                    formData.areas_codigos.length > 0
+                      ? 'bg-[#eaf3ec] text-[#145A38]'
+                      : 'bg-amber-50 text-amber-800'
+                  }`}>
+                    {formData.areas_codigos.length > 0
+                      ? `${formData.areas_codigos.length} seleccionada${formData.areas_codigos.length === 1 ? '' : 's'}`
+                      : 'Requerido'}
+                  </span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-stone-500 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="space-y-3 border-t border-[#dce9df] px-4 py-4">
+                  <div>
+                    <p className="text-sm font-semibold text-stone-800">
+                      {formData.tipo_colaborador === 'GERENTE'
+                        ? 'Áreas asignadas al colaborador'
+                        : 'Área asignada al colaborador'}
+                    </p>
+                    <p className="mt-1 text-xs text-stone-600">
+                      {formData.tipo_colaborador === 'GERENTE'
+                        ? 'Asigna sus áreas organizacionales en el ERP. IncidentApp reutiliza esta asignación para limitar los incidentes que puede gestionar.'
+                        : 'Asigna el área organizacional del colaborador en el ERP. IncidentApp la usa para definir dónde puede reportar.'}
+                    </p>
+                  </div>
+                  {cargandoAreas ? (
+                    <div role="status" className="flex items-center gap-2 py-2 text-sm text-stone-600">
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Cargando áreas...
+                    </div>
+                  ) : errorAreas ? (
+                    <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">{errorAreas}</p>
+                  ) : (
+                    <div role="group" aria-label="Áreas del colaborador" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {areasEmpresa
+                        .filter((area) => !area.area_padre_id)
+                        .sort((a, b) => a.orden - b.orden)
+                        .map((area) => {
+                          const tieneSubareas = areasEmpresa.some(
+                            (item) => item.area_padre_id === area.id
+                          );
+                          return (
+                            <div
+                              key={area.id}
+                              className={tieneSubareas
+                                ? 'rounded-xl border border-[#c9ded0] bg-[#f7faf7] p-2.5 sm:col-span-2'
+                                : 'rounded-xl border border-stone-200 bg-white p-2'}
+                            >
+                              {renderArea(area)}
+                            </div>
+                          );
+                        })}
+                      {areasEmpresa.length === 0 && (
+                        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 sm:col-span-2">
+                          No hay áreas activas. Aplica la migración 31 en Supabase.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {ROLES_SEMILLA.map((rol) => {
-                    const marcado = formData.roles.includes(rol.codigo);
-                    return (
-                      <label
-                        key={rol.codigo}
-                        className={`group min-h-[64px] p-3 rounded-2xl border flex items-center gap-3 cursor-pointer transition-all ${
-                          marcado
-                            ? 'selected-control border-[#f4b82e] bg-[#fff7df] shadow-sm'
-                            : 'border-stone-200 bg-white hover:border-[#79a98a] hover:bg-[#f5faf6]'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={marcado}
-                          onChange={() => alternarRolEnFormulario(rol.codigo)}
-                          className="sr-only"
-                        />
-                        <span
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              </details>
+
+              <details className="group rounded-2xl border border-stone-200 bg-white overflow-hidden">
+                <summary className="flex min-h-[76px] cursor-pointer list-none items-center gap-3 px-4 py-3.5 transition-colors hover:bg-stone-50 [&::-webkit-details-marker]:hidden">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800">
+                    <ShieldCheck className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-stone-900">Roles ERP</span>
+                    <span className="mt-0.5 block truncate text-xs text-stone-600">
+                      {formData.roles.length > 0
+                        ? `${formData.roles.length} rol${formData.roles.length === 1 ? '' : 'es'} asignado${formData.roles.length === 1 ? '' : 's'}`
+                        : 'Selecciona al menos un rol ERP'}
+                    </span>
+                  </span>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                    formData.roles.length > 0
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'bg-stone-100 text-stone-600'
+                  }`}>
+                    {formData.roles.length > 0 ? 'Configurado' : 'Requerido'}
+                  </span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-stone-500 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="border-t border-stone-200 p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-stone-600">
+                      Selecciona los permisos ERP que correspondan; pueden combinarse.
+                    </p>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">
+                      Accesos independientes
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+                    {ROLES_SEMILLA.map((rol) => {
+                      const marcado = formData.roles.includes(rol.codigo);
+                      return (
+                        <label
+                          key={rol.codigo}
+                          className={`group min-h-[62px] p-3 rounded-xl border flex items-center gap-3 cursor-pointer transition-all focus-within:ring-2 focus-within:ring-amber-500/20 ${
                             marcado
-                              ? 'bg-[#f4b82e] text-[#26342c]'
-                              : 'bg-[#eaf3ec] text-[#197348] group-hover:bg-[#dceee2]'
+                              ? 'selected-control border-[#d69e12] bg-[#fff7df] shadow-sm'
+                              : 'border-stone-200 bg-white hover:border-[#d6b85f] hover:bg-[#fffdf7]'
                           }`}
                         >
-                          {marcado ? (
-                            <ShieldCheck className="w-4 h-4" />
-                          ) : (
-                            <ShieldAlert className="w-4 h-4" />
-                          )}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="selected-control-text block text-sm font-bold text-stone-900 leading-tight">
-                            {rol.nombre}
-                          </span>
+                          <input
+                            type="checkbox"
+                            checked={marcado}
+                            onChange={() => alternarRolEnFormulario(rol.codigo)}
+                            className="sr-only"
+                          />
                           <span
-                            className={`block text-[10px] font-semibold uppercase tracking-wide mt-1 ${
+                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
                               marcado
-                                ? 'selected-control-text text-[#9a6b00]'
-                                : 'text-stone-500'
+                                ? 'bg-[#f4b82e] text-[#26342c]'
+                                : 'bg-stone-100 text-stone-600 group-hover:bg-amber-50 group-hover:text-amber-800'
                             }`}
                           >
-                            {marcado ? 'Rol asignado' : 'Disponible'}
+                            {marcado ? (
+                              <ShieldCheck className="w-4 h-4" />
+                            ) : (
+                              <ShieldAlert className="w-4 h-4" />
+                            )}
                           </span>
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${
-                            marcado
-                              ? 'border-[#f4b82e] bg-[#f4b82e] text-[#26342c]'
-                              : 'border-[#9ab9a4] bg-transparent'
-                          }`}
-                        >
-                          {marcado && <span className="text-xs font-black">✓</span>}
-                        </span>
-                      </label>
-                    );
-                  })}
+                          <span className="min-w-0 flex-1">
+                            <span className="selected-control-text block text-sm font-bold text-stone-900 leading-tight">
+                              {ETIQUETA_ROL[rol.codigo] || rol.nombre}
+                            </span>
+                            <span
+                              className={`block text-[10px] font-semibold uppercase tracking-wide mt-1 ${
+                                marcado
+                                  ? 'selected-control-text text-[#9a6b00]'
+                                  : 'text-stone-500'
+                              }`}
+                            >
+                              {marcado ? 'Asignado' : 'Disponible'}
+                            </span>
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${
+                              marcado
+                                ? 'border-[#f4b82e] bg-[#f4b82e] text-[#26342c]'
+                                : 'border-[#9ab9a4] bg-transparent'
+                            }`}
+                          >
+                            {marcado && <span className="text-xs font-black">✓</span>}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              </details>
 
               <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
-                {cuentaMovilInicial?.rol === 'TECNICO' ? (
-                  <div>
-                    <h3 className="text-sm font-bold text-emerald-950">Acceso a la app móvil</h3>
-                    <p className="text-xs text-emerald-900 mt-1">
-                      Esta cuenta conserva el rol Técnico móvil. Desde este formulario solo se editan los datos y roles del ERP.
-                    </p>
-                    <p className="text-xs font-semibold text-emerald-900 mt-2">
-                      Estado móvil: {cuentaMovilInicial.activo ? 'Activo' : 'Inactivo'}
-                    </p>
+                <div>
+                  <h3 className="text-sm font-bold text-emerald-950">Acceso a la app móvil</h3>
+                  <p className="mt-1 text-xs text-emerald-900">
+                    Usa la cuenta compartida con el ERP; el acceso móvil y la jefatura se configuran por separado.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {cuentaMovilInicial?.rol === 'TECNICO' ? (
+                  <div className="min-h-[82px] rounded-xl border border-emerald-200 bg-white px-3.5 py-3 flex items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
+                      <Smartphone className="h-5 w-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-stone-800">Cuenta activa en app móvil</span>
+                      <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                        cuentaMovilInicial.activo
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-stone-100 text-stone-600'
+                      }`}>
+                        {cuentaMovilInicial.activo ? 'Activa' : 'Inactiva'}
+                      </span>
+                    </span>
                   </div>
                 ) : (
-                  <>
-                  <div>
-                    <h3 className="text-sm font-bold text-emerald-950">Acceso a la app móvil</h3>
-                    <p className="text-xs text-emerald-900 mt-1">
-                      Usa el mismo correo y contraseña de la cuenta ERP. La contraseña no se almacena de nuevo; este estado es independiente del acceso ERP.
-                    </p>
-                  </div>
-                  <label className="min-h-[46px] px-3.5 py-2 rounded-xl border border-emerald-200 bg-white flex items-center justify-between cursor-pointer">
-                    <span className="text-sm font-semibold text-stone-800">
-                      Cuenta activa en app móvil
+                  <label className="min-h-[82px] rounded-xl border border-emerald-200 bg-white px-3.5 py-3 flex items-center gap-3 cursor-pointer transition-colors hover:border-emerald-400 focus-within:ring-2 focus-within:ring-emerald-600/20">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
+                      <Smartphone className="h-5 w-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-stone-800">
+                        Cuenta activa en app móvil
+                      </span>
+                      <span className="mt-1 block text-xs text-stone-500">
+                        Habilita el acceso a IncidentApp
+                      </span>
                     </span>
                     <input
                       type="checkbox"
@@ -1029,28 +1280,61 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                         ...formData,
                         incidentapp_activo: e.target.checked,
                       })}
-                      className="w-5 h-5 accent-emerald-700"
+                      className="h-5 w-5 shrink-0 accent-emerald-700"
                     />
                   </label>
-                  <label className="block rounded-xl border border-emerald-200 bg-white px-3.5 py-3 cursor-pointer">
-                    <span className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-semibold text-stone-800">
+                )}
+                  <label className={`min-h-[82px] rounded-xl border px-3.5 py-3 flex items-center gap-3 transition-all ${
+                    cuentaMovilInicial?.rol === 'TECNICO'
+                      ? 'cursor-not-allowed border-stone-200 bg-stone-50 opacity-70'
+                      : formData.puede_gestionar_incidentes
+                        ? 'cursor-pointer border-[#197348] bg-[#eaf3ec] shadow-sm'
+                        : 'cursor-pointer border-emerald-200 bg-white hover:border-emerald-400'
+                  } focus-within:ring-2 focus-within:ring-emerald-600/20`}>
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                      formData.puede_gestionar_incidentes
+                        ? 'bg-[#197348] text-white'
+                        : 'bg-emerald-50 text-emerald-800'
+                    }`}>
+                      <ShieldCheck className="h-5 w-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-stone-900">
                         Puede gestionar incidentes
                       </span>
-                      <input
-                        type="checkbox"
-                        checked={formData.puede_gestionar_incidentes ?? false}
-                        onChange={(e) => setFormData({
-                          ...formData,
-                          puede_gestionar_incidentes: e.target.checked,
-                        })}
-                        className="w-5 h-5 accent-emerald-700"
-                      />
+                      <span className={`mt-1 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                        formData.puede_gestionar_incidentes
+                          ? 'border-emerald-200 bg-emerald-100 text-emerald-900'
+                          : 'border-stone-200 bg-stone-100 text-stone-600'
+                      }`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${
+                          formData.puede_gestionar_incidentes ? 'bg-emerald-700' : 'bg-stone-400'
+                        }`} />
+                        {formData.puede_gestionar_incidentes ? 'Jefatura activa' : 'Solo reporta'}
+                      </span>
+                      {cuentaMovilInicial?.rol === 'TECNICO' && (
+                        <span className="mt-1 block text-[11px] text-stone-500">
+                          No disponible para cuentas técnicas
+                        </span>
+                      )}
                     </span>
-                    <span className="block mt-1 text-xs text-stone-600">
-                      Autoriza al colaborador a asignar, reasignar y supervisar incidentes dentro de las áreas que tiene autorizadas.
-                    </span>
+                    <input
+                      type="checkbox"
+                      checked={formData.puede_gestionar_incidentes ?? false}
+                      disabled={cuentaMovilInicial?.rol === 'TECNICO'}
+                      onChange={(e) => cambiarTipoColaborador(
+                        e.target.checked ? 'GERENTE' : 'EMPLEADO'
+                      )}
+                      className="h-5 w-5 shrink-0 accent-emerald-700"
+                    />
                   </label>
+                </div>
+                {cuentaMovilInicial?.rol === 'TECNICO' ? (
+                  <p className="text-xs text-emerald-900">
+                    Esta cuenta conserva el rol Técnico móvil. Puedes asignarle un área como empleado normal, pero no habilitar la jefatura desde aquí.
+                  </p>
+                ) : (
+                  <>
                   {cargandoCatalogosIncidentApp ? (
                     <div role="status" className="py-2 flex items-center gap-2 text-sm text-stone-600">
                       <RefreshCw className="w-4 h-4 animate-spin" />
@@ -1147,7 +1431,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   )}
                   </>
                 )}
-                </section>
+              </section>
 
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2 border-t border-stone-200">
                 <button
@@ -1161,6 +1445,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   type="submit"
                   disabled={
                     guardando ||
+                    cargandoAreas ||
+                    Boolean(errorAreas) ||
+                    areasEmpresa.length === 0 ||
                     Boolean(formData.id && cargandoCatalogosIncidentApp) ||
                     (!esAdminGlobalMovil && !formData.id && (
                       cargandoCatalogosIncidentApp ||

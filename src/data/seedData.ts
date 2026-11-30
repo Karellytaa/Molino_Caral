@@ -2,6 +2,7 @@
 // equipos, presentaciones, variedades, productos, avisos, bitácora y directorio de 35 interfaces.
 
 import {
+  AreaEmpresa,
   AvisoSistema,
   DefinicionInterfaz,
   EntradaBitacora,
@@ -13,14 +14,43 @@ import {
   VariedadSemilla,
 } from '../types/erp';
 
-export const ROLES_SEMILLA: RolDefinicion[] = [
+export const AREAS_EMPRESA_SEMILLA: AreaEmpresa[] = [
+  { id: 'TI', codigo: 'TI', nombre: 'TI', area_padre_id: null, orden: 10 },
+  { id: 'COMERCIAL', codigo: 'COMERCIAL', nombre: 'Comercial', area_padre_id: null, orden: 20 },
+  { id: 'ACOPIO', codigo: 'ACOPIO', nombre: 'Acopio', area_padre_id: null, orden: 30 },
+  { id: 'FINANZAS', codigo: 'FINANZAS', nombre: 'Finanzas', area_padre_id: null, orden: 40 },
+  { id: 'OPERACIONES', codigo: 'OPERACIONES', nombre: 'Operaciones', area_padre_id: null, orden: 50 },
   {
-    id: 'rol-01',
-    codigo: 'operario',
-    nombre: 'Operario de Planta / Garita',
-    descripcion:
-      'Registra recepción de cáscara (73 kg/saco), lotes de producción, salidas, tickets de subproducto, paradas de máquina y valida salidas en garita.',
+    id: 'PRODUCCION_CALIDAD',
+    codigo: 'PRODUCCION_CALIDAD',
+    nombre: 'Producción y Calidad',
+    area_padre_id: 'OPERACIONES',
+    orden: 60,
   },
+  {
+    id: 'LINEA_MOLIENDA_PAJILLA',
+    codigo: 'LINEA_MOLIENDA_PAJILLA',
+    nombre: 'Línea de molienda de pajilla',
+    area_padre_id: 'PRODUCCION_CALIDAD',
+    orden: 70,
+  },
+  {
+    id: 'LINEA_PILADO',
+    codigo: 'LINEA_PILADO',
+    nombre: 'Línea de pilado',
+    area_padre_id: 'PRODUCCION_CALIDAD',
+    orden: 80,
+  },
+  {
+    id: 'LINEA_ANEJADO',
+    codigo: 'LINEA_ANEJADO',
+    nombre: 'Línea de añejado',
+    area_padre_id: 'PRODUCCION_CALIDAD',
+    orden: 90,
+  },
+];
+
+export const ROLES_SEMILLA: RolDefinicion[] = [
   {
     id: 'rol-02',
     codigo: 'gerente_operaciones',
@@ -48,6 +78,13 @@ export const ROLES_SEMILLA: RolDefinicion[] = [
     nombre: 'Gerente de Finanzas',
     descripcion:
       'Administra clientes, planes de cuotas, cobros en efectivo con recibo interno, cobro de tickets de subproducto en caja y arqueo.',
+  },
+  {
+    id: 'rol-06',
+    codigo: 'gerente_acopio',
+    nombre: 'Gerente de Acopio',
+    descripcion:
+      'Administra la recepción de arroz cáscara y los comprobantes de proveedor, sin acceso a cotizaciones de compra.',
   },
 ];
 
@@ -390,7 +427,7 @@ export const CATALOGO_INTERFACES: DefinicionInterfaz[] = [
     codigo: 'IF-01',
     nombre: 'Ingreso y Cambio de Rol',
     modulo: 'Seguridad y Auditoría',
-    rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general', 'gerente_comercial', 'gerente_finanzas'],
+    rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general', 'gerente_comercial', 'gerente_finanzas', 'gerente_acopio'],
     etapa: 1,
     habilitadaEtapa1: true,
     descripcionCorta: 'Autenticación de colaboradores, sesión activa y simulador rápido de los 8 colaboradores.',
@@ -436,7 +473,7 @@ export const CATALOGO_INTERFACES: DefinicionInterfaz[] = [
     codigo: 'IF-05',
     nombre: 'Ficha de Agricultor',
     modulo: 'Catálogos y Maestros',
-    rolesPermitidos: ['operario', 'gerente_general', 'gerente_operaciones'],
+    rolesPermitidos: ['operario', 'gerente_general', 'gerente_operaciones', 'gerente_acopio'],
     etapa: 2,
     habilitadaEtapa1: false,
     descripcionCorta: 'Padrón de productores de arroz cáscara del valle Chancay-Lambayeque.',
@@ -472,7 +509,7 @@ export const CATALOGO_INTERFACES: DefinicionInterfaz[] = [
     codigo: 'IF-09',
     nombre: 'Recepción de Cáscara',
     modulo: 'Acopio y Costos',
-    rolesPermitidos: ['operario', 'gerente_general'],
+    rolesPermitidos: ['operario', 'gerente_general', 'gerente_acopio'],
     etapa: 2,
     habilitadaEtapa1: false,
     descripcionCorta: 'Registro en balanza: sacos (73 kg), kg, humedad e impurezas sin mostrar precio.',

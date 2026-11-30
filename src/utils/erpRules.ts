@@ -145,11 +145,21 @@ export function validarFormularioUsuario(input: FormularioUsuarioInput): string 
   if (!input.id && (!input.password || input.password.length < 8)) {
     return 'Define una contraseña inicial de al menos 8 caracteres.';
   }
-  if (!input.cargo || input.cargo.trim().length < 2) {
-    return 'Indica el cargo o puesto en el molino.';
-  }
   if (!input.roles || input.roles.length === 0) {
     return 'Regla 1: Debes asignar al menos un rol al colaborador.';
+  }
+  const areas = [...new Set(input.areas_codigos || [])];
+  if (areas.length === 0) {
+    return 'Asigna al colaborador al menos un área del molino.';
+  }
+  if (input.tipo_colaborador === 'GERENTE' && !input.puede_gestionar_incidentes) {
+    return 'Un gerente de área debe tener habilitada la gestión de incidentes.';
+  }
+  if (input.tipo_colaborador === 'EMPLEADO' && input.puede_gestionar_incidentes) {
+    return 'Un empleado normal no puede tener habilitada la gestión de incidentes.';
+  }
+  if (input.tipo_colaborador === 'EMPLEADO' && areas.length !== 1) {
+    return 'Un empleado normal debe estar asignado a una sola área.';
   }
   return null;
 }

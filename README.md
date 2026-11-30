@@ -65,6 +65,10 @@ Estos documentos **no se integran con SUNAT/OSE**. El ERP no emite boletas ni fa
 2. La migración crea el bucket privado `erp-comprobantes-proveedor`, sus políticas de Storage, las tablas y los RPC. No crees el bucket manualmente ni publiques su contenido.
 3. Despliega el frontend normalmente. No hacen falta Edge Functions ni secretos adicionales para estos flujos.
 
+### Permiso Gerente de Acopio
+
+Para habilitar el rol `gerente_acopio`, aplica `supabase/migrations/32_erp_gerente_acopio.sql` después de las migraciones 01 a 31. Este rol puede gestionar agricultores, recepciones y comprobantes de proveedor desde **Acopio**; no recibe acceso a las cotizaciones por fanega ni a los costos reservados a `gerente_general`. La migración debe ejecutarse en cada proyecto Supabase donde se quiera habilitar el rol.
+
 ### Flujo de documentos de venta
 
 1. Un usuario con rol `gerente_comercial` o `gerente_general` abre **Comercialización** y selecciona un pedido existente que no esté anulado.
@@ -88,7 +92,7 @@ El aviso de la pantalla aclara que se trata de documentos recibidos y no emitido
 Usa cuentas de prueba propias de Supabase Auth con sus perfiles y roles asignados; no asumas que los usuarios de ejemplo del README existen en tu proyecto.
 
 - **Ventas:** inicia sesión como `gerente_comercial` o `gerente_general`; usa un pedido no anulado con cliente, líneas y total mayor que cero. Genera el comprobante, comprueba serie/correlativo, datos y total en la vista previa y descarga el PDF. Intenta emitir otro comprobante interno para el mismo pedido: debe pedir que anules el anterior. Anúlalo con motivo y comprueba el historial y la posibilidad de reemitir.
-- **Compras/acopio:** inicia sesión como `operario` o `gerente_general`; abre un lote y registra una boleta recibida con archivo adjunto. Comprueba que aparece en el historial y que **Ver archivo** abre una URL temporal. Intenta registrar el mismo proveedor, tipo, serie y número de nuevo: debe rechazarse como duplicado. Anula el primer registro con motivo y verifica que permanece en el historial.
+- **Compras/acopio:** inicia sesión como `operario`, `gerente_acopio` o `gerente_general`; abre un lote y registra una boleta recibida con archivo adjunto. Comprueba que aparece en el historial y que **Ver archivo** abre una URL temporal. Intenta registrar el mismo proveedor, tipo, serie y número de nuevo: debe rechazarse como duplicado. Anula el primer registro con motivo y verifica que permanece en el historial.
 - **Sin permiso:** usa un usuario sin los roles anteriores e intenta emitir/anular documentos de venta o registrar/anular comprobantes de proveedor. El servidor debe rechazar las operaciones; ocultar o mostrar botones en la interfaz no sustituye esta validación.
 - **Validaciones:** prueba un documento de proveedor que no sea DNI de 8 dígitos ni RUC de 11, un importe cero, un adjunto mayor de 10 MB y una extensión o formato no permitido; deben rechazarse.
 - **PDF:** confirma que los PDF muestran el logo, RUC `20600470583`, el nombre `Molino Caral S.A.C.` y la leyenda de documento interno. Revisa que el importe no tenga IGV añadido o desglosado.

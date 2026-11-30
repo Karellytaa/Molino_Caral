@@ -76,7 +76,11 @@ export const ComprobantesProveedor: React.FC<ComprobantesProveedorProps> = ({
   const [documentoOrigenId, setDocumentoOrigenId] = useState('');
   const [motivoAnulacion, setMotivoAnulacion] = useState('');
   const [anulandoId, setAnulandoId] = useState<string | null>(null);
-  const puedeRegistrar = tienePermisoPorRoles(usuarioActual.roles, ['operario', 'gerente_general']);
+  const puedeRegistrar = tienePermisoPorRoles(usuarioActual.roles, [
+    'operario',
+    'gerente_general',
+    'gerente_acopio',
+  ]);
 
   const cargarRegistros = async () => {
     setCargando(true);

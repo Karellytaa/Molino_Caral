@@ -5,7 +5,8 @@ export type RolCodigo =
   | 'gerente_operaciones'
   | 'gerente_general'
   | 'gerente_comercial'
-  | 'gerente_finanzas';
+  | 'gerente_finanzas'
+  | 'gerente_acopio';
 
 export interface RolDefinicion {
   id: string;
@@ -20,11 +21,23 @@ export interface PerfilUsuario {
   nombre_completo: string;
   dni: string;
   cargo: string;
+  tipo_colaborador?: TipoColaborador;
+  areas_codigos?: string[];
   telefono: string;
   activo: boolean;
   roles: RolCodigo[];
   creado_en: string;
   actualizado_en: string;
+}
+
+export type TipoColaborador = 'GERENTE' | 'EMPLEADO';
+
+export interface AreaEmpresa {
+  id: string;
+  codigo: string;
+  nombre: string;
+  area_padre_id: string | null;
+  orden: number;
 }
 
 export type AccionBitacora = 'INSERT' | 'UPDATE' | 'DELETE';
@@ -109,6 +122,8 @@ export interface FormularioUsuarioInput {
   nombre_completo: string;
   dni: string;
   cargo: string;
+  tipo_colaborador: TipoColaborador;
+  areas_codigos: string[];
   telefono: string;
   activo: boolean;
   roles: RolCodigo[];

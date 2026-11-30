@@ -43,6 +43,7 @@ const ETIQUETAS_ROL: Record<string, string> = {
   gerente_general: 'G. General',
   gerente_comercial: 'G. Comercial',
   gerente_finanzas: 'G. Finanzas',
+  gerente_acopio: 'G. Acopio',
 };
 
 const gruposEnlaces = [
@@ -52,14 +53,14 @@ const gruposEnlaces = [
       codigo: 'INICIO',
       etiqueta: 'Inicio',
       icono: Home,
-      rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+      rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general', 'gerente_acopio'],
     }],
   },
   {
     titulo: 'Operaciones',
     enlaces: [
       { codigo: 'CATALOGOS', etiqueta: 'Catálogos', icono: BookOpen, rolesPermitidos: ['gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
-      { codigo: 'ACOPIO', etiqueta: 'Acopio', icono: Sprout, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general'] },
+      { codigo: 'ACOPIO', etiqueta: 'Acopio', icono: Sprout, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general', 'gerente_acopio'] },
       { codigo: 'PRODUCCION', etiqueta: 'Producción', icono: Factory, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general'] },
       { codigo: 'INVENTARIO', etiqueta: 'Inventario', icono: Package, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'] },
       { codigo: 'ACTIVOS_TI', etiqueta: 'Activos TI', icono: QrCode, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
