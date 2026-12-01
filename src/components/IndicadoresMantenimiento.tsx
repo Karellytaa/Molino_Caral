@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { CalendarClock, CheckCircle2, Clock, ListChecks, ShieldCheck, TriangleAlert } from 'lucide-react';
-import { duracionMinutos, estadosMantenimiento } from '../lib/mantenimientos';
+import { estadosMantenimiento } from '../lib/mantenimientos';
 import type { EstadoMantenimiento, Mantenimiento } from '../lib/mantenimientos';
-import { desplazarFecha, fechaCalendarioPeru } from '../utils/erpRules';
+import { agruparRegistros, resumirMantenimientos } from '../lib/indicadoresMantenimiento';
 
 const coloresEstado: Record<EstadoMantenimiento, string> = {
   PENDIENTE: 'bg-amber-500', PROGRAMADO: 'bg-blue-600', EN_CURSO: 'bg-violet-600',
@@ -11,68 +11,6 @@ const coloresEstado: Record<EstadoMantenimiento, string> = {
 const formato = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 1 });
 const fechaCorta = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fechaCompleta = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeZone: 'UTC' });
-const diaMs = 86_400_000;
-
-function agruparRegistros(registros: Mantenimiento[], desde: string, hasta: string) {
-  const primerDia = Date.parse(`${desde}T00:00:00Z`);
-  const dias = (Date.parse(`${hasta}T00:00:00Z`) - primerDia) / diaMs + 1;
-  const amplitud = Math.ceil(dias / 10);
-  const grupos = Array.from({ length: Math.ceil(dias / amplitud) }, (_, indice) => {
-    const desplazamiento = indice * amplitud;
-    const inicio = desplazarFecha(desde, desplazamiento);
-    const fin = desplazarFecha(desde, Math.min(desplazamiento + amplitud, dias) - 1);
-    return { inicio, fin, total: 0 };
-  });
-
-  for (const item of registros) {
-    const dia = fechaCalendarioPeru(new Date(item.fecha_registro));
-    const indice = Math.floor((Date.parse(`${dia}T00:00:00Z`) - primerDia) / diaMs / amplitud);
-    if (grupos[indice]) grupos[indice].total += 1;
-  }
-  return grupos;
-}
-
-function resumir(registros: Mantenimiento[]) {
-  const estados = { PENDIENTE: 0, PROGRAMADO: 0, EN_CURSO: 0, FINALIZADO: 0, CANCELADO: 0 };
-  const porTecnico = new Map<string, { nombre: string; activos: number; finalizados: number }>();
-  const ahora = Date.now();
-  let vencidos = 0;
-  let medidos = 0;
-  let minutos = 0;
-  let evaluados = 0;
-  let dentroSla = 0;
-
-  for (const item of registros) {
-    estados[item.estado] += 1;
-    const activo = item.estado === 'PROGRAMADO' || item.estado === 'EN_CURSO';
-    if (activo && item.fin_programado && Date.parse(item.fin_programado) < ahora) vencidos += 1;
-
-    if (item.estado === 'FINALIZADO') {
-      const duracion = duracionMinutos(item.inicio_real, item.fin_real);
-      if (duracion !== null && Number.isFinite(duracion) && duracion >= 0) {
-        medidos += 1;
-        minutos += duracion;
-        if (item.sla_minutos !== null && item.sla_minutos > 0) {
-          evaluados += 1;
-          if (duracion <= item.sla_minutos) dentroSla += 1;
-        }
-      }
-    }
-
-    if (item.tecnico_id && (activo || item.estado === 'FINALIZADO')) {
-      const nombre = item.tecnico?.nombre ?? 'Nombre no disponible';
-      const tecnico = porTecnico.get(item.tecnico_id) ?? { nombre, activos: 0, finalizados: 0 };
-      if (activo) tecnico.activos += 1;
-      else tecnico.finalizados += 1;
-      porTecnico.set(item.tecnico_id, tecnico);
-    }
-  }
-
-  const tecnicos = [...porTecnico.entries()].sort(([, a], [, b]) =>
-    b.activos - a.activos || b.finalizados - a.finalizados || a.nombre.localeCompare(b.nombre, 'es')
-  );
-  return { estados, tecnicos, vencidos, medidos, minutos, evaluados, dentroSla };
-}
 
 function Panel({ titulo, descripcion, children }: { titulo: string; descripcion: string; children: ReactNode }) {
   return (
@@ -85,7 +23,7 @@ function Panel({ titulo, descripcion, children }: { titulo: string; descripcion:
 }
 
 export function IndicadoresMantenimiento({ registros, desde, hasta }: { registros: Mantenimiento[]; desde: string; hasta: string }) {
-  const { estados, tecnicos, vencidos, medidos, minutos, evaluados, dentroSla } = resumir(registros);
+  const { estados, tecnicos, vencidos, medidos, minutos, evaluados, dentroSla } = resumirMantenimientos(registros);
   const actividad = agruparRegistros(registros, desde, hasta);
   const sla = evaluados ? dentroSla / evaluados * 100 : null;
   const maxActividad = Math.max(1, ...actividad.map((grupo) => grupo.total));
@@ -177,8 +115,8 @@ export function IndicadoresMantenimiento({ registros, desde, hasta }: { registro
           ) : <p className="py-5 text-sm text-stone-600">Aún no hay trabajos asignados o finalizados en el periodo.</p>}
         </Panel>
 
-        <Panel titulo="Cumplimiento del SLA" descripcion="Compara la duración real de los trabajos finalizados con el SLA asignado.">
-          {sla === null ? <p className="py-5 text-sm text-stone-600">Se mostrará al finalizar un trabajo con duración registrada y SLA definido.</p> : (
+        <Panel titulo="Cumplimiento del SLA" descripcion="Compara la duración real de los trabajos finalizados con la duración prevista.">
+          {sla === null ? <p className="py-5 text-sm text-stone-600">Se mostrará al finalizar un trabajo con duración registrada y duración prevista.</p> : (
             <>
               <div aria-hidden="true" className="flex h-4 overflow-hidden rounded-full bg-stone-100">
                 <span className="bg-emerald-700" style={{ width: `${sla}%` }} />

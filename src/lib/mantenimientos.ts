@@ -91,11 +91,15 @@ export function duracionMinutos(inicio: string | null, fin: string | null): numb
 }
 
 export async function programarMantenimiento(input: {
-  id?: string; activo: string; descripcion: string; inicio: string; fin: string; sla: number; tecnico: string;
+  id?: string; activo: string; descripcion: string; inicio: string; fin: string; tecnico: string;
 }): Promise<void> {
+  const inicio = fechaLimaIso(input.inicio);
+  const fin = fechaLimaIso(input.fin);
+  const sla = duracionMinutos(inicio, fin);
+  if (sla === null || sla <= 0) throw new Error('El fin programado debe ser posterior al inicio.');
   const { error } = await cliente().rpc('inc_programar_mantenimiento', {
     p_mantenimiento_id: input.id ?? null, p_activo_id: input.activo, p_descripcion: input.descripcion,
-    p_inicio: fechaLimaIso(input.inicio), p_fin: fechaLimaIso(input.fin), p_sla_minutos: input.sla, p_tecnico_id: input.tecnico,
+    p_inicio: inicio, p_fin: fin, p_sla_minutos: sla, p_tecnico_id: input.tecnico,
   });
   if (error) throw new Error(error.message);
 }

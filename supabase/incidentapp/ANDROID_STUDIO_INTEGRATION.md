@@ -424,7 +424,7 @@ No cambies la interfaz del ERP ni mezcles sus roles o tablas con IncidentApp.
 
 ## Mantenimientos de activos
 
-Aplica `36_incidentapp_mantenimientos.sql` después de las migraciones anteriores. El ERP muestra la agenda bajo **Activos → Gestión de mantenimientos** y permite planificar preventivos sobre activos operativos. Cambiar un activo a **Mantenimiento** abre su programación o deja una entrada pendiente.
+Aplica `36_incidentapp_mantenimientos.sql` después de las migraciones anteriores. El ERP muestra la agenda bajo **Activos → Gestión de mantenimientos** y permite planificar preventivos sobre activos operativos. Cambiar un activo a **Mantenimiento** abre su programación o deja una entrada pendiente. Aplica `40_incidentapp_registro_mantenimiento_tecnico.sql` después de la migración 39 para habilitar el inicio por QR y cierre de trabajos desde el móvil.
 
 ### Pantalla del técnico en Android
 
@@ -445,3 +445,26 @@ Ejemplo de cierre:
 ```
 
 Para iniciar, usa `"p_accion": "INICIAR"` y omite el detalle. Después de cada operación, vuelve a consultar la lista y los datos del activo. La programación y asignación las hacen los administradores de la sucursal desde el ERP.
+
+### Iniciar un mantenimiento escaneando el QR
+
+Para registrar un trabajo no programado, la app escanea el código QR y solicita la descripción. Con el token Auth del técnico, inicia el trabajo con `POST /rest/v1/rpc/inc_iniciar_mantenimiento_movil`:
+
+```json
+{
+  "p_codigo_qr": "<codigo-qr-escaneado>",
+  "p_descripcion": "Revisión de la bomba de agua."
+}
+```
+
+El servidor valida que el activo pertenezca a la sucursal del técnico, registra `inicio_real` y deja el mantenimiento `EN_CURSO`; todavía no escribe `fin_real`. El técnico lo verá en **Mis mantenimientos** y puede cerrar el trabajo después con `POST /rest/v1/rpc/inc_avanzar_mantenimiento`:
+
+```json
+{
+  "p_mantenimiento_id": "<uuid-devuelto-al-iniciar>",
+  "p_accion": "FINALIZAR",
+  "p_detalle": "Se limpió la bomba y se comprobó su funcionamiento."
+}
+```
+
+Al finalizar, el servidor registra `fin_real`; la duración real se calcula con el inicio y fin guardados. Este flujo no asigna SLA previsto ni horario programado. La app debe mostrar el tiempo transcurrido en curso y, al cerrar, la duración real con SLA previsto no disponible. Si el activo tiene una entrada pendiente por estar **En reparación**, la RPC la asigna al técnico e inicia ese mantenimiento. Los mantenimientos programados continúan usando `inc_avanzar_mantenimiento` para iniciar y finalizar la asignación existente.
