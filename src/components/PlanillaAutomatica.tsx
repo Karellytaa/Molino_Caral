@@ -8,6 +8,10 @@ import type {
 } from '../types/planillas';
 
 import { CAMPOS_PARAMETROS } from '../types/planillaAutomatica';
+import type { ResumenConceptosMes } from '../types/planillasExtra';
+import { conceptosDelMes } from '../lib/planillasExtra';
+import { Alerta, AvisoFlotante, Encabezado, Etiqueta, Modal, Tarjeta, Vacio, useDialogos } from './planillaComponentes';
+import { boton as btnP, campo as campoN, panel as panelN, secundario as secN } from './planillaUi';
 
 import type {
   ConfiguracionMes,
@@ -37,17 +41,10 @@ import { formatearSoles } from '../utils/erpRules';
 // ESTILOS
 // =====================================================
 
-const panel =
-  'rounded-2xl border border-stone-200 bg-white p-5 shadow-sm';
-
-const campo =
-  'w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900';
-
-const boton =
-  'rounded-xl bg-[#197348] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
-
-const secundario =
-  'rounded-xl border border-stone-300 px-3 py-2 text-sm font-semibold disabled:opacity-50';
+const panel = panelN;
+const campo = campoN;
+const boton = btnP;
+const secundario = secN;
 
 // =====================================================
 // FUNCIONES AUXILIARES
@@ -78,8 +75,11 @@ const defaults: Record<ClaveParametro, string> = {
   Prima: '',
   Profuturo: '',
   tope_seguro: '',
-  minimo_essalud: '',
-  asignacion: ''
+  minimo_essalud: '1230',
+  asignacion: '123',
+  // D.S. 015-2026-TR: RMV S/ 1,230 desde el 01/10/2026. UIT 2026: S/ 5,500.
+  rmv: '1230',
+  uit: '5500'
 };
 
 // =====================================================
@@ -176,6 +176,15 @@ export function PlanillaAutomatica({
   const [resultado, setResultado] =
     useState<ResultadoAuto | null>(null);
 
+  // Conceptos del mes (ingresos, descuentos, quinta y seguros) del trabajador seleccionado.
+  const [conceptosSel, setConceptosSel] =
+    useState<ResumenConceptosMes | null>(null);
+
+  const [modalCfg, setModalCfg] =
+    useState(false);
+
+  const { dialogos, confirmar } = useDialogos();
+
   const [ocupado, setOcupado] =
     useState(false);
 
@@ -230,14 +239,14 @@ export function PlanillaAutomatica({
           ? Object.fromEntries(
               CAMPOS_PARAMETROS.map(([k]) => [
                 k,
-                String(referencia.parametros[k])
+                String(referencia.parametros[k] ?? defaults[k])
               ])
             ) as typeof defaults
           : { ...defaults }
       );
 
       setFuente(config?.fuente || '');
-      setEditarCfg(!config);
+      setEditarCfg(!config || config.parametros.rmv == null || config.parametros.uit == null);
 
       setFilas(d.fuentes);
       setContratos(p.contratos);
@@ -384,6 +393,10 @@ export function PlanillaAutomatica({
 
     setSeleccion(x.contrato_id);
     setResultado(null);
+    setConceptosSel(null);
+    void conceptosDelMes(mes, x.contrato_id)
+      .then(setConceptosSel)
+      .catch(() => setConceptosSel(null));
     setMensaje('');
     setError('');
 
@@ -550,6 +563,8 @@ export function PlanillaAutomatica({
 
       await cargar();
 
+      setModalCfg(false);
+
       setMensaje(
         'Parámetros del periodo guardados correctamente.'
       );
@@ -674,10 +689,11 @@ export function PlanillaAutomatica({
 
       if (
         calculo.existente &&
-        !window.confirm(
-          'Ya existe un cálculo para este trabajador. ' +
-          '¿Deseas actualizarlo?'
-        )
+        !(await confirmar({
+          titulo: 'Actualizar cálculo',
+          descripcion: 'Ya existe un cálculo de este mes para el trabajador. ¿Deseas reemplazarlo?',
+          textoConfirmar: 'Actualizar'
+        }))
       ) {
         return;
       }
@@ -734,129 +750,48 @@ export function PlanillaAutomatica({
   // INTERFAZ
   // ===================================================
 
+  const tonoEstado = (e?: string): 'verde' | 'dorado' | 'rojo' | 'gris' => e === 'Calculada provisional' ? 'verde' : e?.startsWith('Actualizar') ? 'rojo' : e ? 'dorado' : 'gris';
+  const chips: [string, string][] = cfg ? [
+    ['ONP', `${cfg.parametros.onp} %`], ['AFP fondo', `${cfg.parametros.afp} %`], ['Prima AFP', `${cfg.parametros.seguro} %`], ['EsSalud', `${cfg.parametros.essalud} %`],
+    ['RMV', cfg.parametros.rmv != null ? soles(cfg.parametros.rmv) : 'Falta'], ['UIT', cfg.parametros.uit != null ? soles(cfg.parametros.uit) : 'Falta'],
+    ['Asignación familiar', soles(cfg.parametros.asignacion)], ['Tope asegurable AFP', soles(cfg.parametros.tope_seguro)],
+  ] : [];
+  const cerrarCalculo = () => { setSeleccion(''); setForm(null); setResultado(null); setConceptosSel(null); };
+
   return (
 
     <div className="space-y-5">
 
-      {/* ENCABEZADO */}
+      <Encabezado
+        titulo="Generar planilla"
+        descripcion="Paso 2: confirma los parámetros del mes y calcula la planilla de cada trabajador. El cálculo usa la asistencia, el contrato y los ingresos y descuentos del mes."
+        acciones={<>
+          <label className="text-sm font-medium text-stone-700">Periodo
+            <input className={campo} type="month" max={actual()} value={mes} disabled={ocupado || cargando}
+              onChange={e => { if (e.target.value) { setMes(e.target.value); setMensaje(''); } }} />
+          </label>
+          <button className={secundario + ' self-end'} disabled={cargando || ocupado} onClick={() => void cargar()}>Actualizar</button>
+        </>}
+      />
 
-      <section className={panel}>
+      {error && <Alerta tono="error" onCerrar={() => setError('')}>{error}</Alerta>}
+      <AvisoFlotante mensaje={mensaje} onCerrar={() => setMensaje('')} />
 
-        <div className="flex flex-wrap justify-between gap-3">
+      <Tarjeta
+        titulo="Parámetros del mes"
+        descripcion={cfg && !editarCfg ? `Fuente: ${cfg.fuente}` : 'Tasas de aportes, RMV y UIT vigentes del periodo.'}
+        acciones={cfg && !editarCfg ? <button className={secundario} disabled={ocupado || cargando} onClick={() => { setEditarCfg(true); setModalCfg(true); cerrarCalculo(); }}>Editar parámetros</button> : undefined}
+      >
+        {cargando ? <p className="text-sm text-stone-500">Cargando parámetros...</p>
+          : cfg && !editarCfg ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{chips.map(([k, v]) => <div key={k} className="rounded-xl bg-stone-50 px-3 py-2"><p className="text-xs text-stone-500">{k}</p><p className="font-semibold text-stone-900">{v}</p></div>)}</div>
+          : <Alerta tono="aviso" titulo="Configura los parámetros del mes">Antes de calcular, confirma las tasas de ONP/AFP, EsSalud, la RMV y la UIT. Los valores vienen precargados.
+              <div className="mt-3"><button className={boton} onClick={() => setModalCfg(true)}>Configurar parámetros</button></div></Alerta>}
+      </Tarjeta>
 
-          <div>
-
-            <h2 className="text-lg font-bold">
-              Generar planilla
-            </h2>
-
-            <p className="text-sm text-stone-500">
-              Selecciona el periodo y el trabajador.
-            </p>
-
-          </div>
-
-          <button
-            className={secundario}
-            disabled={cargando || ocupado}
-            onClick={() => void cargar()}
-          >
-            Actualizar
-          </button>
-
-        </div>
-
-        <label className="mt-4 block max-w-xs text-sm">
-
-          Periodo mensual
-
-          <input
-            className={campo}
-            type="month"
-            max={actual()}
-            value={mes}
-            disabled={ocupado || cargando}
-            onChange={e => {
-              if (e.target.value) {
-                setMes(e.target.value);
-                setMensaje('');
-              }
-            }}
-          />
-
-        </label>
-
-      </section>
-
-      {/* MENSAJES */}
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-xl bg-red-50 p-3 text-sm text-red-800"
-        >
-          {error}
-        </p>
-      )}
-
-      {mensaje && (
-        <p
-          role="status"
-          className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800"
-        >
-          {mensaje}
-        </p>
-      )}
-
-      {/* CONFIGURACIÓN LEGAL */}
-
-      <section className={panel}>
-
-        <div className="flex flex-wrap justify-between gap-3">
-
-          <div>
-
-            <h3 className="font-semibold">
-              Parámetros del periodo
-            </h3>
-
-            <p className="text-sm text-stone-500">
-
-              {cargando
-                ? 'Cargando parámetros...'
-                : cfg
-                  ? 'Configuración disponible'
-                  : 'Pendiente de configurar'}
-
-            </p>
-
-          </div>
-
-          {cfg && !editarCfg && (
-
-            <button
-              className={secundario}
-              disabled={ocupado || cargando}
-              onClick={() => {
-
-                setEditarCfg(true);
-                setSeleccion('');
-                setForm(null);
-                setResultado(null);
-
-              }}
-            >
-              Editar configuración
-            </button>
-
-          )}
-
-        </div>
-
-        {editarCfg && !cargando && (
-
+      <Modal abierto={modalCfg} ancho="xl" titulo={`Parámetros de ${mes}`} descripcion="Verifica los valores con las tasas vigentes (SBS para AFP; D.S. 015-2026-TR para la RMV)."
+        onCerrar={() => { setModalCfg(false); if (cfg) setEditarCfg(false); }}>
           <form
-            className="mt-4 space-y-3"
+            className="space-y-4"
             onSubmit={guardarCfg}
           >
 
@@ -952,104 +887,41 @@ export function PlanillaAutomatica({
             </button>
 
           </form>
+      </Modal>
 
-        )}
+      <Tarjeta titulo="Trabajadores del periodo" descripcion="Elige un trabajador para calcular o revisar su planilla.">
+        {cargando ? <p className="text-sm text-stone-500">Cargando trabajadores...</p>
+          : !filas.length ? <Vacio titulo="No hay contratos en este periodo" texto="Registra los contratos en Personal y contratos." />
+          : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{filas.map(x => (
+            <div key={x.contrato_id} className="flex min-w-0 flex-col rounded-2xl border border-stone-200 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0"><p className="truncate font-semibold">{x.nombre}</p>
+                  <p className="text-xs text-stone-500">{soles(x.fuente.sueldo_basico)} · {x.fuente.regimen_pensionario}{x.fuente.afp ? ' ' + x.fuente.afp : ''}</p></div>
+                <Etiqueta tono={tonoEstado(estados[x.contrato_id])}>{estados[x.contrato_id] || '—'}</Etiqueta>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-lg bg-stone-50 p-1.5"><p className="text-stone-500">Presentes</p><p className="font-bold">{x.fuente.presentes}</p></div>
+                <div className="rounded-lg bg-stone-50 p-1.5"><p className="text-stone-500">Faltas</p><p className="font-bold">{x.fuente.ausentes}</p></div>
+                <div className="rounded-lg bg-stone-50 p-1.5"><p className="text-stone-500">H. extra</p><p className="font-bold">{(x.fuente.minutos_extra_aprobados / 60).toFixed(1)}</p></div>
+              </div>
+              <button className={(estados[x.contrato_id] === 'Calculada provisional' ? secundario : boton) + ' mt-3 w-full'} disabled={ocupado || !cfg || editarCfg} onClick={() => abrir(x)}>
+                {estados[x.contrato_id] === 'Calculada provisional' ? 'Recalcular' : 'Calcular planilla'}
+              </button>
+            </div>
+          ))}</div>}
+        {!cargando && (!cfg || editarCfg) && filas.length > 0 && <p className="mt-3 text-xs text-amber-700">Configura primero los parámetros del mes para habilitar el cálculo.</p>}
+      </Tarjeta>
 
-      </section>
-
-      {/* SELECCIÓN DE TRABAJADOR */}
-
-      <section className={panel}>
-
-        <h3 className="mb-3 font-semibold">
-          Trabajador
-        </h3>
-
-        {cargando ? (
-
-          <p className="text-sm">
-            Cargando trabajadores...
-          </p>
-
-        ) : (
-
-          <>
-
-            <select
-              className={campo}
-              value={seleccion}
-              disabled={
-                ocupado ||
-                !cfg ||
-                editarCfg
-              }
-              onChange={e => {
-
-                const trabajador = filas.find(
-                  x => x.contrato_id === e.target.value
-                );
-
-                if (trabajador) {
-
-                  abrir(trabajador);
-
-                } else {
-
-                  setSeleccion('');
-                  setForm(null);
-                  setResultado(null);
-
-                }
-
-              }}
-            >
-
-              <option value="">
-                Seleccionar trabajador
-              </option>
-
-              {filas.map(x => (
-
-                <option
-                  key={x.contrato_id}
-                  value={x.contrato_id}
-                >
-
-                  {x.nombre} — {estados[x.contrato_id]}
-
-                </option>
-
-              ))}
-
-            </select>
-
-            {!filas.length && (
-
-              <p className="mt-2 text-sm text-stone-500">
-                No hay contratos en este periodo.
-              </p>
-
-            )}
-
-          </>
-
-        )}
-
-      </section>
+      <Modal abierto={!!(f && form && cfg) || !!resultado} ancho="2xl" titulo={resultado ? 'Planilla generada' : f ? `Planilla de ${f.nombre}` : ''}
+        descripcion={f ? `${f.fuente.inicio} al ${f.fuente.fin}` : undefined} onCerrar={cerrarCalculo}>
 
       {/* INFORMACIÓN AUTOMÁTICA */}
 
-      {f && form && cfg && (
+      {f && form && cfg && !resultado && (
 
-        <section className={panel}>
+        <div>
 
-          <h3 className="text-lg font-semibold">
-            Resumen de {f.nombre}
-          </h3>
-
-          <p className="mb-4 text-sm text-stone-500">
-            {f.fuente.inicio} al {f.fuente.fin}
-          </p>
+          <p className="mb-3 text-sm font-bold text-[#197348]">Datos del periodo</p>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 
@@ -1219,6 +1091,33 @@ export function PlanillaAutomatica({
 
           )}
 
+          {conceptosSel && (
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+              <p className="font-semibold">Conceptos registrados del mes</p>
+              <p>
+                Ingresos: {soles(conceptosSel.ingresos)} · Descuentos: {soles(conceptosSel.descuentos)}
+                {' '}(adelantos {soles(conceptosSel.adelantos)}, préstamos {soles(conceptosSel.prestamos)}, retención judicial {soles(conceptosSel.retencion_judicial)})
+                {' '}· Quinta categoría: {soles(conceptosSel.quinta)} · Vida Ley y SCTR: {soles(conceptosSel.aportes_empleador)}
+              </p>
+              <button
+                type="button"
+                className="mt-2 rounded-xl bg-[#197348] px-3 py-1.5 text-xs font-semibold text-white"
+                onClick={() =>
+                  setForm(old => old ? {
+                    ...old,
+                    bonos: String(conceptosSel.ingresos),
+                    otros: String(conceptosSel.descuentos),
+                    renta: String(conceptosSel.quinta),
+                    aportes: String(conceptosSel.aportes_empleador),
+                    verificado: false
+                  } : old)
+                }
+              >
+                Usar conceptos del mes
+              </button>
+            </div>
+          )}
+
           {/* CAMPOS EXCEPCIONALES */}
 
           <details className="mt-5 rounded-xl border border-stone-200 p-4">
@@ -1362,7 +1261,7 @@ export function PlanillaAutomatica({
 
           </button>
 
-        </section>
+        </div>
 
       )}
 
@@ -1370,7 +1269,7 @@ export function PlanillaAutomatica({
 
       {resultado && (
 
-        <section className={panel}>
+        <div>
 
           <h3 className="text-lg font-bold">
             Planilla generada
@@ -1464,14 +1363,18 @@ export function PlanillaAutomatica({
           <button
             className={`${secundario} mt-4`}
             disabled={ocupado || cargando}
-            onClick={() => setResultado(null)}
+            onClick={cerrarCalculo}
           >
-            Generar otra planilla
+            Listo
           </button>
 
-        </section>
+        </div>
 
       )}
+
+      </Modal>
+
+      {dialogos}
 
     </div>
 

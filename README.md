@@ -181,3 +181,42 @@ Aplica `supabase/migrations/38_erp_importar_catalogos_csv.sql` para habilitar la
 2. Carga un CSV de hasta 1.000 filas y 1 MB, separado por comas o punto y coma. Conserva los documentos como texto en Excel.
 3. Revisa la vista previa y corrige los errores señalados por línea antes de importar. Los DNI tienen 8 dígitos y los RUC, 11.
 4. Al confirmar, se registran los documentos nuevos en una sola transacción. Los documentos ya existentes se omiten y se contabilizan en el resultado. Los registros existentes conservan sus datos.
+
+## Planillas: régimen de pequeña empresa, ficha, conceptos, honorarios y cierre (migraciones 41 a 46)
+
+Aplica en orden, después de la migración 40, desde el **SQL Editor** de Supabase:
+
+| Migración | Qué agrega |
+| --- | --- |
+| `41_planillas_regimen_pequena_empresa.sql` | Datos legales de la empresa (DISTRIBUIDORA E IMPORTADORA CARAL S.A.C.), régimen por defecto **pequeña empresa (REMYPE)** y cálculo de CTS, gratificación y vacaciones según el régimen. |
+| `42_planillas_ficha_trabajador.sql` | Ficha del trabajador: fecha de ingreso, CUSPP, cuentas de sueldo y CTS, EsSalud/EPS, Vida Ley, SCTR y tasas de los seguros. |
+| `43_planillas_conceptos_quinta.sql` | Ingresos y descuentos del mes (feriado/descanso trabajado, nocturno, subsidios, adelantos), préstamos en cuotas, retención judicial, **quinta categoría automática** y RMV/UIT en los parámetros del mes. |
+| `44_planillas_beneficios_vacaciones_cese.sql` | Pago de gratificación y depósito de CTS, control de vacaciones y **liquidación de beneficios sociales por cese**. |
+| `45_honorarios_cuarta_categoria.sql` | Prestadores por recibo por honorarios, retención del 8 % (recibos mayores a S/ 1,500, salvo suspensión), pagos y **paso a planilla**. |
+| `46_planillas_cierre_y_entrega.sql` | Cierre de la planilla (borrador → cerrada → pagada), bloqueo de cambios en meses cerrados y constancia de entrega de boletas. |
+
+### Reglas por régimen laboral
+
+| Concepto | Pequeña empresa (REMYPE) | Régimen general | Microempresa (REMYPE) |
+| --- | --- | --- | --- |
+| Vacaciones | 15 días | 30 días | 15 días |
+| CTS | 15 remuneraciones diarias por año (tope 90) | Completa | No corresponde |
+| Gratificación | Media remuneración (julio y diciembre) + 9 % | Una remuneración + 9 % | No corresponde |
+| Salud | EsSalud 9 % | EsSalud 9 % | EsSalud o SIS |
+| Indemnización por despido arbitrario | 20 rem. diarias por año (tope 120) | 1.5 rem. por año (tope 12) | 10 rem. diarias por año (tope 90) |
+
+Parámetros vigentes usados por defecto: RMV S/ 1,230 desde el 01/10/2026 (D.S. 015-2026-TR) y UIT 2026 S/ 5,500.
+
+### Pestañas del módulo Planillas
+
+1. **Personal y contratos**: el régimen por defecto es pequeña empresa.
+2. **Ficha del trabajador**: completa DNI, CUSPP, cuentas, salud y seguros; registra las tasas de Vida Ley y SCTR.
+3. **Ingresos y descuentos**: conceptos del mes, préstamos, retención judicial y resumen con la quinta categoría.
+4. **Generar planilla**: configura los parámetros del mes (incluye RMV y UIT) y usa el botón **Usar conceptos del mes**.
+5. **Descuentos y aportes**: imprime la **boleta de pago** completa y registra su entrega.
+6. **Beneficios sociales**: calcula y registra el pago de la gratificación o el depósito de la CTS.
+7. **Vacaciones y cese**: control de periodos vacacionales y liquidación por cese con PDF.
+8. **Honorarios (4.ª cat.)**: prestadores, recibos, retenciones, reporte mensual y paso a planilla.
+9. **Cierre y reportes**: resumen del mes, provisiones, indicadores, cierre, pago y archivos referenciales para PLAME y AFPnet.
+
+Los archivos de PLAME y AFPnet son referenciales; valida su estructura con el PDT PLAME y AFPnet antes de usarlos.

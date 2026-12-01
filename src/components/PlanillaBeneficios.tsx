@@ -7,14 +7,19 @@ import { calcularBeneficio, listarBeneficios, obtenerParametrosMes } from '../li
 import { supabase } from '../lib/supabase';
 import { formatearSoles } from '../utils/erpRules';
 import { NOMBRE_REGIMEN, REGLAS_REGIMEN, type RegimenLaboral } from '../config/empresa';
+import { listarFichas, registrarPagoBeneficio } from '../lib/planillasExtra';
+import type { FilaFicha } from '../types/planillasExtra';
+import { Alerta, AvisoFlotante, Encabezado, Etiqueta, Indicador, Modal, useDialogos } from './planillaComponentes';
+import { boton as btnP, campo as campoN, panel as panelN, secundario as secN } from './planillaUi';
 
-const panel = 'rounded-2xl border border-stone-200 bg-white p-5 shadow-sm';
-const campo = 'w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900';
-const boton = 'rounded-xl bg-[#197348] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
-const secundario = 'rounded-xl border border-stone-300 px-3 py-2 text-sm font-semibold disabled:opacity-50';
+const panel = panelN;
+const campo = campoN;
+const boton = btnP;
+const secundario = secN;
 const hoy = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima' }).format(new Date());
 const soles = (v: number) => formatearSoles(Number(v));
 const nombres = { CTS: 'CTS', GRATIFICACION: 'Gratificación', VACACIONES: 'Vacaciones' };
+type BeneficioConPago = BeneficioGuardado & { estado?: 'ESTIMADO' | 'PAGADO'; fecha_pago?: string | null; banco?: string | null; constancia?: string | null };
 const inicial: EntradaBeneficio = { base: 0, meses: 0, dias: 0, grati: 0, tasa: 9, derecho: 0, tomado: 0, verificado: false, sustento: '' };
 const mensajeError = (e: unknown) => e instanceof Error ? e.message : 'No se pudo completar la operación.';
 const fecha = (s: string) => new Date(s + 'T00:00:00Z');
@@ -136,7 +141,7 @@ async function preparar(c: ContratoPlanilla, tipo: TipoBeneficio, corte: string,
     form.meses = Math.min(6, p.completos);
     form.tasa = NaN;
     if (c.regimen_laboral === 'PEQUENA_EMPRESA') alertas.push('Pequeña empresa: la gratificación es media remuneración en julio y en diciembre, más la bonificación extraordinaria.');
-    if (form.meses > 0) alertas.push('Selecciona la cobertura real EsSalud o EPS; el contrato no contiene ese dato.');
+    if (form.meses > 0) alertas.push('La cobertura EsSalud o EPS se toma de la ficha del trabajador; si no tiene ficha, selecciónala.');
     else alertas.push('No hay meses calendario completos en el semestre al corte seleccionado.');
   } else {
     const anos = anosCumplidos(c.fecha_inicio, corte);
@@ -166,6 +171,9 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
   const [personas, setPersonas] = useState<ColaboradorPlanilla[]>([]);
   const [contratos, setContratos] = useState<ContratoPlanilla[]>([]);
   const [historial, setHistorial] = useState<BeneficioGuardado[]>([]);
+  const [fichas, setFichas] = useState<FilaFicha[]>([]);
+  const [editor, setEditor] = useState(false);
+  const { dialogos, solicitar, confirmar } = useDialogos();
   const [id, setId] = useState('');
   const [tipo, setTipo] = useState<TipoBeneficio>('CTS');
   const [corte, setCorte] = useState(hoy);
@@ -187,8 +195,8 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
   async function cargar() {
     setCargando(true); setError(''); setResultado(null); setDatos(null);
     try {
-      const [p, b] = await Promise.all([listarPlanillas(), listarBeneficios()]);
-      setPersonas(p.personal); setContratos(p.contratos); setHistorial(b);
+      const [p, b, fi] = await Promise.all([listarPlanillas(), listarBeneficios(), listarFichas().catch(() => [] as FilaFicha[])]);
+      setPersonas(p.personal); setContratos(p.contratos); setHistorial(b); setFichas(fi);
       const seleccionado = p.contratos.find(x => x.id === id) || (p.contratos.length === 1 ? p.contratos[0] : undefined);
       if (seleccionado) { setId(seleccionado.id); setCorte(v => mayor(seleccionado.fecha_inicio, menor(v, menor(seleccionado.fecha_fin || hoy(), hoy())))); }
       else setId('');
@@ -205,11 +213,31 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
     preparar(c, tipo, corte, contratos, historial).then(d => {
       if (!vigente) return;
       setDatos(d);
-      setForm(revision && revision.contrato_id === c.id && revision.tipo === tipo && revision.corte === corte ? { ...revision.entradas, verificado: false } : d.form);
+      const salud = fichas.find(f => f.colaborador_id === c.colaborador_id)?.ficha?.seguro_salud;
+      const sugerido = tipo === 'GRATIFICACION' && salud ? { ...d.form, tasa: salud === 'EPS' ? 6.75 : 9 } : d.form;
+      setForm(revision && revision.contrato_id === c.id && revision.tipo === tipo && revision.corte === corte ? { ...revision.entradas, verificado: false } : sugerido);
     }).catch(e => { if (vigente) setError(mensajeError(e)); }).finally(() => { if (vigente) setPreparando(false); });
     return () => { vigente = false; };
   // El historial se refresca tras guardar sin invalidar el resultado mostrado.
-  }, [id, tipo, corte, contratos, cargando, permitido, recarga, revision]);
+  }, [id, tipo, corte, contratos, cargando, permitido, recarga, revision, fichas]);
+
+  // Pago de gratificación (aparece en la boleta del mes de pago) o depósito de CTS en la cuenta del trabajador.
+  async function registrarPago(b: BeneficioGuardado) {
+    const ficha = fichas.find(f => f.colaborador_id === contratos.find(x => x.id === b.contrato_id)?.colaborador_id)?.ficha;
+    const quien = nombre(contratos.find(x => x.id === b.contrato_id)?.colaborador_id || '');
+    const v = await solicitar(b.tipo === 'CTS'
+      ? { titulo: 'Registrar depósito de CTS', descripcion: `${quien} · ${soles(b.resultado.total)} · plazo: 15 de mayo y 15 de noviembre`, textoConfirmar: 'Registrar depósito', campos: [
+          { nombre: 'fecha', etiqueta: 'Fecha de depósito', tipo: 'date', valor: hoy(), requerido: true },
+          { nombre: 'banco', etiqueta: 'Banco depositario', valor: ficha?.banco_cts || '', requerido: true },
+          { nombre: 'constancia', etiqueta: 'N.º de constancia u operación', requerido: true }] }
+      : { titulo: 'Registrar pago de gratificación', descripcion: `${quien} · ${soles(b.resultado.total)} (incluye bonificación) · plazo: 15 de julio y 15 de diciembre`, textoConfirmar: 'Registrar pago', campos: [
+          { nombre: 'fecha', etiqueta: 'Fecha de pago', tipo: 'date', valor: hoy(), requerido: true, ayuda: 'Aparecerá en la boleta del mes de esta fecha.' }] });
+    if (!v) return;
+    setOcupado(true); setError(''); setMensaje('');
+    try { await registrarPagoBeneficio(b.id, v.fecha, v.banco || '', v.constancia || ''); setMensaje(b.tipo === 'CTS' ? 'Depósito de CTS registrado.' : 'Pago registrado: la gratificación aparecerá en la boleta del mes de pago.'); setHistorial(await listarBeneficios()); }
+    catch (e) { setError(mensajeError(e)); }
+    finally { setOcupado(false); }
+  }
 
   function cambiar<K extends keyof EntradaBeneficio>(k: K, v: EntradaBeneficio[K]) {
     setForm(old => ({ ...old, [k]: v, ...(k === 'verificado' ? {} : { verificado: false }) }));
@@ -225,7 +253,7 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
 
   async function generar() {
     if (!listo || !c) return;
-    if (historial.some(b => b.contrato_id === c.id && b.tipo === tipo && b.corte === corte) && !window.confirm('Ya existe una estimación para este corte. ¿Actualizarla?')) return;
+    if (historial.some(b => b.contrato_id === c.id && b.tipo === tipo && b.corte === corte) && !(await confirmar({ titulo: 'Actualizar estimación', descripcion: 'Ya existe una estimación para este trabajador, beneficio y fecha de corte. ¿Deseas reemplazarla?', textoConfirmar: 'Actualizar' }))) return;
     setOcupado(true); setError(''); setMensaje(''); setResultado(null);
     try {
       // La RPC exige una tasa válida incluso cuando no hay meses computables.
@@ -246,15 +274,23 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
 
   if (!permitido) return <div className={panel}>Acceso no autorizado.</div>;
   return <div className="space-y-5">
-    <section className={panel}><div className="flex justify-between gap-3"><div><h2 className="font-bold">Beneficios sociales</h2><p className="text-sm text-stone-500">Estimaciones de CTS, gratificaciones y vacaciones según el régimen laboral del contrato (pequeña empresa o régimen general).</p></div><button className={secundario} disabled={bloqueado} onClick={() => { setRevision(null); void cargar(); }}>Actualizar</button></div></section>
-    {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    {mensaje && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{mensaje}</p>}
-    <section className={panel}>
-      <h3 className="mb-4 font-semibold">Nueva estimación</h3>
+    {dialogos}
+    <Encabezado titulo="Beneficios sociales" descripcion="CTS, gratificaciones y vacaciones según el régimen del contrato. Calcula la estimación y, cuando se pague o deposite, regístralo: la gratificación pagada aparece en la boleta del mes."
+      acciones={<><button className={secundario} disabled={bloqueado} onClick={() => { setRevision(null); void cargar(); }}>Actualizar</button><button className={boton} disabled={bloqueado || !contratos.length} onClick={() => { setRevision(null); setResultado(null); if (!id && contratos[0]) setId(contratos[0].id); setEditor(true); }}>+ Nueva estimación</button></>}>
       <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-sm">Colaborador y contrato<select className={campo} value={id} disabled={cargando || ocupado} onChange={e => { const nuevo = contratos.find(x => x.id === e.target.value); setRevision(null); setId(e.target.value); if (nuevo) setCorte(mayor(nuevo.fecha_inicio, menor(hoy(), nuevo.fecha_fin || hoy()))); }}><option value="">Seleccionar</option>{contratos.map(x => <option value={x.id} key={x.id}>{nombre(x.colaborador_id)} · {x.fecha_inicio} · {NOMBRE_REGIMEN[(x.regimen_laboral in NOMBRE_REGIMEN ? x.regimen_laboral : 'OTRO') as RegimenLaboral]}</option>)}</select></label>
-        <label className="text-sm">Beneficio<select className={campo} value={tipo} disabled={cargando || ocupado} onChange={e => { setRevision(null); setTipo(e.target.value as TipoBeneficio); }}>{Object.entries(nombres).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <label className="text-sm">Fecha de corte<input className={campo} type="date" value={corte} min={c?.fecha_inicio} max={maxCorte} disabled={cargando || ocupado} onChange={e => { if (e.target.value) { setRevision(null); setCorte(e.target.value); } }}/></label>
+        <Indicador etiqueta="CTS por depositar" valor={soles(historial.filter(b => b.tipo === 'CTS' && (b as BeneficioConPago).estado !== 'PAGADO').reduce((s, b) => s + Number(b.resultado.total), 0))} tono="dorado" detalle="Plazo: 15 de mayo y 15 de noviembre" />
+        <Indicador etiqueta="Gratificaciones por pagar" valor={soles(historial.filter(b => b.tipo === 'GRATIFICACION' && (b as BeneficioConPago).estado !== 'PAGADO').reduce((s, b) => s + Number(b.resultado.total), 0))} tono="dorado" detalle="Plazo: 15 de julio y 15 de diciembre" />
+        <Indicador etiqueta="Pagados o depositados" valor={historial.filter(b => (b as BeneficioConPago).estado === 'PAGADO').length} tono="verde" detalle={`de ${historial.length} estimaciones`} />
+      </div>
+    </Encabezado>
+    {error && <Alerta tono="error" onCerrar={() => setError('')}>{error}</Alerta>}
+    <AvisoFlotante mensaje={mensaje} onCerrar={() => setMensaje('')} />
+    <Modal abierto={editor} ancho="xl" titulo={revision ? 'Revisar estimación' : 'Nueva estimación'} descripcion="Elige el trabajador, el beneficio y la fecha de corte. Los datos se proponen desde el contrato y la asistencia." onCerrar={() => { setEditor(false); setRevision(null); }}>
+      <div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="text-sm font-medium text-stone-700">Colaborador y contrato<select className={campo} value={id} disabled={cargando || ocupado} onChange={e => { const nuevo = contratos.find(x => x.id === e.target.value); setRevision(null); setId(e.target.value); if (nuevo) setCorte(mayor(nuevo.fecha_inicio, menor(hoy(), nuevo.fecha_fin || hoy()))); }}><option value="">Seleccionar</option>{contratos.map(x => <option value={x.id} key={x.id}>{nombre(x.colaborador_id)} · {x.fecha_inicio} · {NOMBRE_REGIMEN[(x.regimen_laboral in NOMBRE_REGIMEN ? x.regimen_laboral : 'OTRO') as RegimenLaboral]}</option>)}</select></label>
+        <label className="text-sm font-medium text-stone-700">Beneficio<select className={campo} value={tipo} disabled={cargando || ocupado} onChange={e => { setRevision(null); setTipo(e.target.value as TipoBeneficio); }}>{Object.entries(nombres).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label className="text-sm font-medium text-stone-700">Fecha de corte<input className={campo} type="date" value={corte} min={c?.fecha_inicio} max={maxCorte} disabled={cargando || ocupado} onChange={e => { if (e.target.value) { setRevision(null); setCorte(e.target.value); } }}/></label>
       </div>
       {c && tipo === 'CTS' && ultimoCierreCTS(maxCorte) >= c.fecha_inicio && <button type="button" className={`${secundario} mt-3`} disabled={cargando || ocupado} onClick={() => { setRevision(null); setCorte(ultimoCierreCTS(maxCorte)); }}>Usar último cierre CTS</button>}
       {cargando || preparando ? <p className="mt-4 text-sm text-stone-500">Recuperando información y calculando...</p> : c && !regimenAdmite(c.regimen_laboral, tipo) ? <p className="mt-4 text-sm text-amber-800">{c.regimen_laboral === 'MICROEMPRESA' ? 'En la microempresa no corresponde CTS ni gratificación.' : 'Este régimen requiere cálculo especializado.'}</p> : c && (corte < c.fecha_inicio || corte > maxCorte) ? <p className="mt-4 text-sm text-amber-800">Selecciona un corte válido dentro del contrato y no posterior a hoy.</p> : null}
@@ -274,7 +310,8 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
         <button className={boton} disabled={!listo}>{ocupado ? 'Procesando...' : 'Generar y guardar estimación'}</button>
       </form>}
       {resultado && <div className="mt-4 rounded-xl border border-stone-200 p-4"><p className="text-sm text-stone-500">Resultado guardado por Supabase</p><strong className="text-xl">{soles(resultado.total)}</strong>{tipo === 'VACACIONES' && <p>{resultado.saldo_dias} días de saldo</p>}</div>}
-    </section>
-    <section className={panel}><h3 className="mb-3 font-semibold">Historial de estimaciones</h3><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-stone-50 text-xs uppercase text-stone-500"><tr>{['Colaborador', 'Beneficio', 'Corte', 'Total estimado / saldo', 'Acción'].map(t => <th className="p-3" key={t}>{t}</th>)}</tr></thead><tbody>{historial.map(b => <tr className="border-b border-stone-100" key={b.id}><td className="p-3">{nombre(contratos.find(x => x.id === b.contrato_id)?.colaborador_id || '')}</td><td className="p-3">{nombres[b.tipo]}</td><td className="p-3">{b.corte}</td><td className="p-3">{b.tipo === 'VACACIONES' ? `${b.resultado.saldo_dias} días · ` : ''}{soles(b.resultado.total)}</td><td className="p-3"><button className={secundario} disabled={bloqueado} onClick={() => { setRevision(b); setId(b.contrato_id); setTipo(b.tipo); setCorte(b.corte); setRecarga(n => n + 1); }}>Revisar</button></td></tr>)}</tbody></table>{!historial.length && <p className="p-3 text-sm text-stone-500">No hay estimaciones guardadas.</p>}</div></section>
+      </div>
+    </Modal>
+    <section className={panel}><h3 className="mb-3 font-bold">Historial de estimaciones</h3><div className="overflow-x-auto rounded-2xl border border-stone-200"><table className="w-full text-left text-sm"><thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500"><tr>{['Colaborador', 'Beneficio', 'Corte', 'Total estimado / saldo', 'Estado', 'Acción'].map(t => <th className="p-3" key={t}>{t}</th>)}</tr></thead><tbody>{historial.map(b => <tr className="border-b border-stone-100" key={b.id}><td className="p-3">{nombre(contratos.find(x => x.id === b.contrato_id)?.colaborador_id || '')}</td><td className="p-3">{nombres[b.tipo]}</td><td className="p-3">{b.corte}</td><td className="p-3">{b.tipo === 'VACACIONES' ? `${b.resultado.saldo_dias} días · ` : ''}{soles(b.resultado.total)}</td><td className="p-3">{(b as BeneficioConPago).estado === 'PAGADO' ? <Etiqueta tono="verde">{b.tipo === 'CTS' ? 'Depositada' : 'Pagada'} {(b as BeneficioConPago).fecha_pago}</Etiqueta> : <Etiqueta tono="dorado">Estimado</Etiqueta>}</td><td className="flex flex-wrap gap-2 p-3">{(b as BeneficioConPago).estado !== 'PAGADO' && <button className={secundario} disabled={bloqueado} onClick={() => { setRevision(b); setId(b.contrato_id); setTipo(b.tipo); setCorte(b.corte); setRecarga(n => n + 1); setEditor(true); }}>Revisar</button>}{(b as BeneficioConPago).estado !== 'PAGADO' && b.tipo !== 'VACACIONES' && <button className={boton} disabled={bloqueado} onClick={() => void registrarPago(b)}>{b.tipo === 'CTS' ? 'Registrar depósito' : 'Registrar pago'}</button>}</td></tr>)}</tbody></table>{!historial.length && <p className="p-3 text-sm text-stone-500">No hay estimaciones guardadas.</p>}</div></section>
   </div>;
 }

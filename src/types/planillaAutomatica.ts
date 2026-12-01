@@ -1,7 +1,8 @@
 export const CAMPOS_PARAMETROS = [
   ['onp','ONP (%)'],['afp','AFP fondo (%)'],['seguro','Prima AFP (%)'],['essalud','EsSalud (%)'],
   ['Habitat','Habitat flujo (%)'],['Integra','Integra flujo (%)'],['Prima','Prima flujo (%)'],['Profuturo','Profuturo flujo (%)'],
-  ['tope_seguro','Tope asegurable AFP (S/)'],['minimo_essalud','Base mínima EsSalud (S/)'],['asignacion','Asignación familiar mensual (S/)']
+  ['tope_seguro','Tope asegurable AFP (S/)'],['minimo_essalud','Base mínima EsSalud (S/)'],['asignacion','Asignación familiar mensual (S/) — 10 % de la RMV'],
+  ['rmv','Remuneración mínima vital del mes (S/)'],['uit','UIT del año (S/)']
 ] as const;
 export type ClaveParametro = typeof CAMPOS_PARAMETROS[number][0];
 export type ParametrosMes = Record<ClaveParametro,number>;
