@@ -3,6 +3,7 @@ import { AlertCircle, BarChart3, Download, RefreshCw } from 'lucide-react';
 import { cargarReportes, ReporteDatos } from '../lib/reportes';
 import { PerfilUsuario } from '../types/erp';
 import { TablePagination, useTablePagination } from './useTablePagination';
+import { ReporteMantenimientos } from './ReporteMantenimientos';
 import { ReportesIncidentes } from './ReportesIncidentes';
 
 interface ReportesProps { usuarioActual: PerfilUsuario; }
@@ -47,12 +48,13 @@ const ReportesOperativos: React.FC<ReportesProps> = ({ usuarioActual }) => {
 };
 
 export const Reportes: React.FC<ReportesProps> = ({ usuarioActual }) => {
-  const [pestana, setPestana] = useState<'OPERACIONES' | 'INCIDENTES'>('OPERACIONES');
-  const [incidentesVisitados, setIncidentesVisitados] = useState(false);
+  type Pestana = 'OPERACIONES' | 'INCIDENTES' | 'MANTENIMIENTOS';
+  const [pestana, setPestana] = useState<Pestana>('OPERACIONES');
+  const [visitadas, setVisitadas] = useState<Pestana[]>([]);
 
-  const seleccionarPestana = (siguiente: 'OPERACIONES' | 'INCIDENTES') => {
+  const seleccionarPestana = (siguiente: Pestana) => {
     setPestana(siguiente);
-    if (siguiente === 'INCIDENTES') setIncidentesVisitados(true);
+    setVisitadas((previas) => previas.includes(siguiente) ? previas : [...previas, siguiente]);
   };
 
   return (
@@ -61,6 +63,7 @@ export const Reportes: React.FC<ReportesProps> = ({ usuarioActual }) => {
         {([
           ['OPERACIONES', 'Operaciones'],
           ['INCIDENTES', 'Incidentes'],
+          ['MANTENIMIENTOS', 'Mantenimientos'],
         ] as const).map(([codigo, etiqueta]) => (
           <button
             key={codigo}
@@ -88,7 +91,7 @@ export const Reportes: React.FC<ReportesProps> = ({ usuarioActual }) => {
       >
         <ReportesOperativos usuarioActual={usuarioActual} />
       </div>
-      {incidentesVisitados && (
+      {visitadas.includes('INCIDENTES') && (
         <div
           id="reporte-panel-incidentes"
           role="tabpanel"
@@ -96,6 +99,12 @@ export const Reportes: React.FC<ReportesProps> = ({ usuarioActual }) => {
           hidden={pestana !== 'INCIDENTES'}
         >
           <ReportesIncidentes usuarioActual={usuarioActual} />
+        </div>
+      )}
+      {visitadas.includes('MANTENIMIENTOS') && (
+        <div id="reporte-panel-mantenimientos" role="tabpanel" aria-labelledby="reporte-tab-mantenimientos"
+          hidden={pestana !== 'MANTENIMIENTOS'}>
+          <ReporteMantenimientos />
         </div>
       )}
     </div>

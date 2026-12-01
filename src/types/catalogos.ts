@@ -1,6 +1,8 @@
 export type CatalogoCodigo =
   | 'clientes'
   | 'agricultores'
+  | 'proveedores'
+  | 'insumos_inventario'
   | 'variedades'
   | 'productos'
   | 'presentaciones'
@@ -84,9 +86,24 @@ export interface RolCatalogo {
   creado_en: string;
 }
 
-export interface VariedadCatalogoInput {
+export interface ProveedorCatalogo {
+  id: string;
+  nombre: string;
+  documento: string;
+  rubro: string;
+  contacto: string | null;
+  telefono: string | null;
+  correo: string | null;
+  activo: boolean;
+  creado_en: string;
+}
+
+export interface InsumoCatalogo {
+  id: string;
   codigo: string;
   nombre: string;
-  descripcion: string;
+  categoria: string;
+  unidad: string;
   activo: boolean;
+  creado_en: string;
 }

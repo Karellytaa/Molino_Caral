@@ -55,6 +55,17 @@ export interface TicketAsignacion {
   kg: number;
 }
 
+export interface TicketPendienteCobro {
+  id: string;
+  numero_ticket: string;
+  producto_codigo: string;
+  producto_nombre: string;
+  comprador_nombre: string;
+  kg: number;
+  importe: number;
+  creado_en: string;
+}
+
 export interface OpcionSubproducto {
   id: string;
   codigo: string;
@@ -128,7 +139,6 @@ export async function listarSubproductos(usuario?: PerfilUsuario): Promise<{
         'producto_id, producto_codigo, producto_nombre, producto_categoria, lote_id, estiba_id, estiba_codigo, estiba_ubicacion, kg_disponible, sacos_disponible'
       )
       .eq('producto_categoria', 'SUBPRODUCTO')
-      .gt('kg_disponible', 0)
       .order('producto_nombre'),
     cliente
       .from(usuario?.roles.includes('gerente_finanzas') || usuario?.roles.includes('gerente_general')
@@ -210,13 +220,20 @@ export async function listarSubproductos(usuario?: PerfilUsuario): Promise<{
     };
   });
 
+  const stockPorLote = new Map<string, StockSubproducto>();
+  for (const item of stockResult.data ?? []) {
+    const clave = JSON.stringify([item.producto_id, item.estiba_id, item.lote_id]);
+    const previo = stockPorLote.get(clave);
+    stockPorLote.set(clave, {
+      ...item,
+      kg_disponible: numero(item.kg_disponible) + (previo?.kg_disponible ?? 0),
+      sacos_disponible: numero(item.sacos_disponible) + (previo?.sacos_disponible ?? 0),
+    });
+  }
+
   return {
     produccion,
-    stock: (stockResult.data || []).map((item) => ({
-      ...item,
-      kg_disponible: numero(item.kg_disponible),
-      sacos_disponible: numero(item.sacos_disponible),
-    })) as StockSubproducto[],
+    stock: [...stockPorLote.values()],
     tickets,
     productos: (productosResult.data || []).map((item) => ({
       id: item.id,
@@ -229,6 +246,35 @@ export async function listarSubproductos(usuario?: PerfilUsuario): Promise<{
       nombre: `${item.codigo} · ${item.ubicacion}`,
     })),
   };
+}
+
+export async function listarTicketsPendientesCobro(): Promise<TicketPendienteCobro[]> {
+  const cliente = exigirSupabase();
+  const result = await cliente
+    .from('tickets_subproducto')
+    .select('id, numero_ticket, producto_id, estiba_id, comprador_nombre, kg, importe, pagado, recibo_numero, fecha_cobro, salida_validada, fecha_salida, operario_id, creado_en, productos(codigo, nombre), estibas(codigo)')
+    .eq('pagado', false)
+    .eq('salida_validada', false)
+    .order('creado_en', { ascending: false })
+    .limit(300);
+  const typedResult = result as unknown as {
+    data: TicketRow[] | null;
+    error: { message: string } | null;
+  };
+  if (typedResult.error) {
+    throw new Error(`No se pudieron cargar tickets pendientes de cobro: ${typedResult.error.message}`);
+  }
+
+  return (typedResult.data || []).map((item) => ({
+    id: item.id,
+    numero_ticket: item.numero_ticket,
+    producto_codigo: item.productos?.codigo || '',
+    producto_nombre: item.productos?.nombre || 'Subproducto',
+    comprador_nombre: item.comprador_nombre,
+    kg: numero(item.kg),
+    importe: numero(item.importe),
+    creado_en: item.creado_en,
+  }));
 }
 
 export async function registrarTicket(

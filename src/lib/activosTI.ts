@@ -156,7 +156,7 @@ export async function registrarActivoTI(input: NuevoActivoTI): Promise<ActivoTI>
 
   if (error) {
     if (error.code === '23505') {
-      throw new Error('El código QR ya está registrado. Usa otro código o deja que se genere uno nuevo.');
+      throw new Error('El código generado ya se usó. Vuelve a pulsar Registrar activo para generar otro.');
     }
     if (error.code === '42501') {
       throw new Error('No tienes permiso para registrar activos en esa sucursal.');

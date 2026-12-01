@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Catalogos } from './Catalogos';
+import { puedeGestionarCatalogo } from '../lib/catalogos';
 import { AlertCircle, Ban, CheckCircle2, ClipboardList, DollarSign, Download, Eye, FileText, Plus, RefreshCw, Search, X } from 'lucide-react';
 import {
   actualizarEstadoPedido,
@@ -6,6 +8,7 @@ import {
   EstadoPedido,
   listarComercializacion,
   PedidoComercial,
+  programarCuotasPedido,
   ProductoComercial,
   registrarPedido,
   StockComercial,
@@ -24,6 +27,7 @@ import {
 import { generarPdfDocumentoVenta } from '../lib/documentosVentaPdf';
 
 interface ComercializacionProps {
+  onVerComprobantes: () => void;
   usuarioActual: PerfilUsuario;
 }
 
@@ -97,7 +101,8 @@ function validar(formulario: FormularioPedido, stock?: StockComercial): string |
   return null;
 }
 
-export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActual }) => {
+export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActual, onVerComprobantes }) => {
+  const [gestionCatalogo, setGestionCatalogo] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoComercial[]>([]);
   const [clientes, setClientes] = useState<ClienteComercial[]>([]);
   const [productos, setProductos] = useState<ProductoComercial[]>([]);
@@ -111,6 +116,11 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const [pedidoCuotas, setPedidoCuotas] = useState<PedidoComercial | null>(null);
+  const [cantidadCuotas, setCantidadCuotas] = useState('1');
+  const [primerVencimiento, setPrimerVencimiento] = useState('');
+  const [errorCuotas, setErrorCuotas] = useState('');
+  const [programando, setProgramando] = useState(false);
   const [pedidoDocumentos, setPedidoDocumentos] = useState<PedidoComercial | null>(null);
   const [documentosVenta, setDocumentosVenta] = useState<DocumentoInternoVenta[]>([]);
   const [cargandoDocumentos, setCargandoDocumentos] = useState(false);
@@ -208,6 +218,30 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
       setError(err instanceof Error ? err.message : 'No se pudo registrar el pedido.');
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const abrirCuotas = (pedido: PedidoComercial) => {
+    setPedidoCuotas(pedido);
+    setCantidadCuotas('1');
+    setPrimerVencimiento('');
+    setErrorCuotas('');
+  };
+
+  const guardarCuotas = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pedidoCuotas || !puedeRegistrar || programando) return;
+    setProgramando(true);
+    setErrorCuotas('');
+    try {
+      await programarCuotasPedido(pedidoCuotas.id, Number(cantidadCuotas), primerVencimiento);
+      setPedidoCuotas(null);
+      setMensaje('Cuotas programadas. Ya están disponibles en Finanzas y Cobranza.');
+      await cargar();
+    } catch (err) {
+      setErrorCuotas(err instanceof Error ? err.message : 'No se pudieron programar las cuotas.');
+    } finally {
+      setProgramando(false);
     }
   };
 
@@ -331,12 +365,36 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
     enlace.click();
   };
 
+  if (gestionCatalogo && puedeGestionarCatalogo('clientes', usuarioActual.roles)) {
+    return (
+      <div className="space-y-4">
+        <button type="button" onClick={() => { setGestionCatalogo(false); void cargar(); }}
+          className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50">
+          Volver a Comercialización
+        </button>
+        <Catalogos usuarioActual={usuarioActual} soloCatalogo="clientes" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div><div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#eaf3ec] text-[#197348]"><ClipboardList className="h-5 w-5" /></div><h2 className="text-xl font-bold text-stone-900">Pedidos y ventas</h2><p className="mt-1 text-sm text-stone-600">Registra pedidos comerciales y consulta su avance hasta el despacho.</p></div>
-          {puedeRegistrar && <button type="button" onClick={() => { setError(null); setModal(true); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800"><Plus className="h-4 w-4" />Nuevo pedido</button>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={onVerComprobantes}
+              className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50">
+              Ver comprobantes de venta
+            </button>
+            {puedeGestionarCatalogo('clientes', usuarioActual.roles) && (
+              <button type="button" onClick={() => setGestionCatalogo(true)}
+                className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50">
+                Gestionar clientes
+              </button>
+            )}
+            {puedeRegistrar && <button type="button" onClick={() => { setError(null); setModal(true); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800"><Plus className="h-4 w-4" />Nuevo pedido</button>}
+          </div>
         </div>
         <div className="mt-5 flex flex-col gap-3 lg:flex-row"><div className="relative max-w-lg flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" /><input value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Buscar por pedido, cliente o estado..." className="min-h-11 w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-10 pr-3 text-sm text-stone-900 focus:border-amber-700 focus:bg-white focus:outline-none" /></div><select value={estadoFiltro} onChange={(event) => setEstadoFiltro(event.target.value as typeof estadoFiltro)} className="min-h-11 rounded-xl border border-stone-300 bg-stone-50/60 px-3 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"><option value="TODOS">Todos los estados</option>{estados.map((estado) => <option key={estado} value={estado}>{estadoEtiqueta[estado]}</option>)}</select></div>
       </section>
@@ -378,8 +436,19 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
                         <button type="button" onClick={() => void abrirDocumentos(pedido)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-300 px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50">
                           <FileText className="h-4 w-4" />Ver documentos
                         </button>
+                        {pedido.tiene_cuotas && (
+                          <p className="mt-2 text-xs text-stone-600">Cuotas programadas</p>
+                        )}
+                        {puedeRegistrar && !pedido.tiene_cuotas && pedido.estado !== 'ANULADO' && pedido.total_soles > 0 && (
+                          <button type="button" onClick={() => abrirCuotas(pedido)}
+                            className="mt-2 block min-h-9 rounded-lg border border-stone-300 px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50">
+                            Programar cuotas
+                          </button>
+                        )}
                       </td>
-                      <td className="px-4 py-3.5">{puedeActualizarEstado && pedido.estado !== 'ANULADO' && pedido.estado !== 'DESPACHADO' && <select defaultValue="" onChange={(event) => { if (event.target.value) void cambiarEstado(pedido, event.target.value as EstadoPedido); event.currentTarget.value = ''; }} className="rounded-lg border border-stone-300 px-2 py-2 text-xs text-stone-800"><option value="">Cambiar estado</option><option value="ORDEN_DESPACHO">Orden de despacho</option><option value="DESPACHADO">Despachado</option><option value="ANULADO">Anular pedido</option></select>}</td>
+                      <td className="px-4 py-3.5">{puedeActualizarEstado && pedido.estado !== 'ANULADO' && pedido.estado !== 'DESPACHADO' && <select defaultValue="" onChange={(event) => { if (event.target.value) void cambiarEstado(pedido, event.target.value as EstadoPedido); event.currentTarget.value = ''; }} className="rounded-lg border border-stone-300 px-2 py-2 text-xs text-stone-800"><option value="">Cambiar estado</option>{pedido.estado === 'REGISTRADO'
+                          ? <option value="ORDEN_DESPACHO">Orden de despacho</option>
+                          : <option value="DESPACHADO">Despachado</option>}<option value="ANULADO">Anular pedido</option></select>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -389,6 +458,36 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
           </>
         )}
       </section>
+      {pedidoCuotas && (
+        <div role="dialog" aria-modal="true" aria-labelledby="titulo-programar-cuotas"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+          <form onSubmit={guardarCuotas} className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5">
+            <h2 id="titulo-programar-cuotas" className="text-lg font-bold">Programar cuotas · {pedidoCuotas.numero_pedido}</h2>
+            <p className="text-sm text-stone-600">
+              Total S/ {pedidoCuotas.total_soles.toFixed(2)}. El importe se reparte en cuotas mensuales a partir del primer vencimiento.
+            </p>
+            {errorCuotas && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorCuotas}</p>}
+            <label className="block text-sm font-semibold">Cantidad de cuotas
+              <input required type="number" min="1" max={pedidoCuotas.plazo_max_cuotas ?? undefined} step="1"
+                disabled={programando} value={cantidadCuotas} onChange={(event) => setCantidadCuotas(event.target.value)}
+                className="mt-1 block min-h-11 w-full rounded-xl border border-stone-300 px-3" />
+            </label>
+            <label className="block text-sm font-semibold">Primer vencimiento
+              <input required type="date" disabled={programando} value={primerVencimiento}
+                onChange={(event) => setPrimerVencimiento(event.target.value)}
+                className="mt-1 block min-h-11 w-full rounded-xl border border-stone-300 px-3" />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={programando} onClick={() => setPedidoCuotas(null)}
+                className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold">Cancelar</button>
+              <button type="submit" disabled={programando} className="min-h-11 rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                {programando ? 'Programando…' : 'Programar cuotas'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {modal && <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"><form onSubmit={guardar} className="max-h-[94vh] w-full max-w-3xl space-y-5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"><div className="flex items-center justify-between border-b border-stone-200 pb-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Comercialización</p><h2 className="text-lg font-bold text-stone-900">Registrar pedido</h2></div><button type="button" onClick={() => setModal(false)} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"><X className="h-5 w-5" /></button></div>{error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}<div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-stone-700">Número de pedido<input required value={formulario.numero_pedido} onChange={(e) => actualizar({ numero_pedido: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Cliente<select required value={formulario.cliente_id} onChange={(e) => actualizar({ cliente_id: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona un cliente</option>{clientes.map((item) => <option key={item.id} value={item.id}>{item.nombre} · {item.documento}</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Producto<select required value={formulario.producto_id} onChange={(e) => actualizar({ producto_id: e.target.value, presentacion_id: '', lote_id: '', estiba_id: '' })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona un producto</option>{productos.filter((item) => item.categoria === 'ARROZ_PILADO').map((item) => <option key={item.id} value={item.id}>{item.codigo} · {item.nombre}</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Presentación<select required value={formulario.presentacion_id} onChange={(e) => actualizar({ presentacion_id: e.target.value, lote_id: '', estiba_id: '' })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona una presentación</option>{presentaciones.map((item) => <option key={item.id} value={item.id}>{item.codigo} · {item.nombre}</option>)}</select></label><label className="text-xs font-semibold text-stone-700 sm:col-span-2">Existencia aprobada<select value={`${formulario.lote_id}|${formulario.estiba_id}`} onChange={(e) => { const [lote_id, estiba_id] = e.target.value.split('|'); actualizar({ lote_id: lote_id === 'null' ? '' : lote_id, estiba_id }); }} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="|">Selecciona lote y estiba (opcional)</option>{stockOpciones.map((item) => <option key={`${item.lote_id}-${item.estiba_id}`} value={`${item.lote_id || 'null'}|${item.estiba_id}`}>{item.estiba_codigo} · {item.lote_id ? item.lote_id.slice(0, 8) : 'Sin lote'} · {item.kg_disponible.toLocaleString('es-PE')} kg</option>)}</select>{stockOpciones.length === 0 && formulario.producto_id && formulario.presentacion_id && <span className="mt-1 block text-xs text-red-700">No hay stock aprobado para esa combinación.</span>}</label><label className="text-xs font-semibold text-stone-700">Calibración<input required value={formulario.calibracion} onChange={(e) => actualizar({ calibracion: e.target.value })} placeholder="Ej. Extra" className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Sacos<input required type="number" min="1" step="1" value={formulario.sacos} onChange={(e) => actualizar({ sacos: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Kilogramos<input required type="number" min="0.01" step="0.01" value={formulario.kg} onChange={(e) => actualizar({ kg: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Precio por kg (S/)<input required type="number" min="0.01" step="0.01" value={formulario.precio_venta} onChange={(e) => actualizar({ precio_venta: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700 sm:col-span-2">Observaciones<textarea value={formulario.observaciones} onChange={(e) => actualizar({ observaciones: e.target.value })} rows={2} className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-900" /></label></div><div className="flex justify-end gap-2 border-t border-stone-200 pt-4"><button type="button" onClick={() => setModal(false)} className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700">Cancelar</button><button type="submit" disabled={guardando} className="min-h-11 rounded-xl bg-amber-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? 'Guardando...' : 'Registrar pedido'}</button></div></form></div>}
       {pedidoDocumentos && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4">
@@ -404,7 +503,8 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
               </button>
             </header>
             {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}
-            {puedeRegistrar && pedidoDocumentos.estado !== 'ANULADO' && (
+            {puedeRegistrar && pedidoDocumentos.estado !== 'ANULADO' && !cargandoDocumentos
+              && !documentosVenta.some((documento) => documento.tipo === 'COMPROBANTE_INTERNO' && documento.estado === 'EMITIDO') && (
               <button
                 type="button"
                 onClick={() => void generarComprobante()}

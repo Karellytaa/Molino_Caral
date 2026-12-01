@@ -3,13 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { Catalogos } from './components/Catalogos';
 import { Acopio } from './components/Acopio';
 import { Produccion } from './components/Produccion';
 import { Inventario } from './components/Inventario';
+import { GestionMantenimientos } from './components/GestionMantenimientos';
 import { ActivosTI } from './components/ActivosTI';
+import { ComprobantesVenta } from './components/ComprobantesVenta';
+import { ROLES_COMPROBANTES_VENTA } from './lib/documentosVentaCompra';
 import { Comercializacion } from './components/Comercializacion';
 import { FinanzasCobranza } from './components/FinanzasCobranza';
 import { Planillas } from './components/Planillas';
@@ -27,19 +30,19 @@ import {
   cerrarSesionERP,
   guardarUsuarioYRolesRPC,
   iniciarSesionERP,
-  listarAvisosERP,
+  actualizarEstadoNotificacionERP,
+  listarHistorialNotificacionesERP,
   listarBitacoraERP,
   listarUsuariosERP,
-  marcarAvisoLeidoERP,
   obtenerPerfilSesionERP,
 } from './lib/supabase';
 import {
-  AvisoSistema,
+  NotificacionHistorial,
   EntradaBitacora,
   FormularioUsuarioInput,
   PerfilUsuario,
 } from './types/erp';
-import { filtrarAvisosParaUsuario, tienePermisoPorRoles } from './utils/erpRules';
+import { ROLES_CON_NOTIFICACIONES, tienePermisoPorRoles } from './utils/erpRules';
 import { RolCodigo } from './types/erp';
 
 const permisosVista: Record<string, RolCodigo[]> = {
@@ -48,11 +51,14 @@ const permisosVista: Record<string, RolCodigo[]> = {
   ACOPIO: ['operario', 'gerente_operaciones', 'gerente_general', 'gerente_acopio'],
   PRODUCCION: ['operario', 'gerente_operaciones', 'gerente_general'],
   INVENTARIO: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'],
+  MANTENIMIENTOS: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
   ACTIVOS_TI: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+  COMPROBANTES_VENTA: ROLES_COMPROBANTES_VENTA,
   COMERCIALIZACION: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'],
   FINANZAS_COBRANZA: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'],
   PLANILLAS: ['gerente_finanzas', 'gerente_general'],
   SUBPRODUCTOS_DESPACHOS: ['operario', 'gerente_operaciones', 'gerente_finanzas', 'gerente_general'],
+  NOTIFICACIONES: ROLES_CON_NOTIFICACIONES,
 };
 
 function VistaAccesoDenegado() {
@@ -76,7 +82,13 @@ export default function App() {
   const [sesionCargada, setSesionCargada] = useState(false);
   const [usuarios, setUsuarios] = useState<PerfilUsuario[]>([]);
   const [bitacora, setBitacora] = useState<EntradaBitacora[]>([]);
-  const [avisos, setAvisos] = useState<AvisoSistema[]>([]);
+  const [avisos, setAvisos] = useState<NotificacionHistorial[]>([]);
+  const [cargandoAvisos, setCargandoAvisos] = useState(false);
+  const [actualizandoAviso, setActualizandoAviso] = useState(false);
+  const [errorAvisos, setErrorAvisos] = useState<string | null>(null);
+  const revisionAvisos = useRef(0);
+  const cambioAviso = useRef<number | null>(null);
+  const [activoMantenimiento, setActivoMantenimiento] = useState<string | null>(null);
   const [interfazActiva, setInterfazActiva] = useState<string>('CATALOGOS');
   const [temaOscuro, setTemaOscuro] = useState<boolean>(() =>
     window.localStorage.getItem('molino-caral-tema') === 'oscuro'
@@ -104,12 +116,7 @@ export default function App() {
   // Cargar datos iniciales sincronizados
   const recargarDatos = async (actor: PerfilUsuario) => {
     try {
-      const [listaUsr, listaAv] = await Promise.all([
-        listarUsuariosERP(),
-        listarAvisosERP(),
-      ]);
-      setUsuarios(listaUsr);
-      setAvisos(listaAv);
+      setUsuarios(await listarUsuariosERP());
 
       if (actor.roles.includes('gerente_general')) {
         const listaBit = await listarBitacoraERP(actor);
@@ -156,15 +163,62 @@ export default function App() {
     }
   };
 
-  const manejarMarcarAvisoLeido = async (avisoId: string) => {
-    const actualizados = await marcarAvisoLeidoERP(avisoId);
-    setAvisos(actualizados);
-  };
+  const cargarAvisos = useCallback(async (silencioso = false) => {
+    if (!usuarioActual || cambioAviso.current !== null) return;
+    const revision = ++revisionAvisos.current;
+    if (!silencioso) setCargandoAvisos(true);
+    try {
+      const datos = await listarHistorialNotificacionesERP(usuarioActual);
+      if (revision === revisionAvisos.current) {
+        setAvisos(datos);
+        setErrorAvisos(null);
+      }
+    } catch (err) {
+      if (revision === revisionAvisos.current) {
+        setErrorAvisos(err instanceof Error ? err.message : 'No se pudieron cargar las notificaciones.');
+      }
+    } finally {
+      if (revision === revisionAvisos.current) setCargandoAvisos(false);
+    }
+  }, [usuarioActual]);
 
-  const manejarEstadoAvisoERPActualizado = (avisoId: string, leido: boolean) => {
-    setAvisos((actuales) =>
-      actuales.map((aviso) => (aviso.id === avisoId ? { ...aviso, leido } : aviso))
-    );
+  useEffect(() => {
+    setAvisos([]);
+    setErrorAvisos(null);
+    setActualizandoAviso(false);
+    if (!usuarioActual) return;
+    void cargarAvisos();
+    const actualizar = () => { if (!document.hidden) void cargarAvisos(true); };
+    const intervalo = window.setInterval(actualizar, 60_000);
+    document.addEventListener('visibilitychange', actualizar);
+    return () => {
+      revisionAvisos.current += 1;
+      cambioAviso.current = null;
+      window.clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', actualizar);
+    };
+  }, [usuarioActual, cargarAvisos]);
+
+  const cambiarEstadoAviso = async (aviso: NotificacionHistorial, leido: boolean) => {
+    if (!usuarioActual || cambioAviso.current !== null) return;
+    const revision = ++revisionAvisos.current;
+    cambioAviso.current = revision;
+    setCargandoAvisos(false);
+    setActualizandoAviso(true);
+    setErrorAvisos(null);
+    try {
+      const datos = await actualizarEstadoNotificacionERP(aviso.origen, aviso.id, usuarioActual, leido);
+      if (revision === revisionAvisos.current) setAvisos(datos);
+    } catch (err) {
+      if (revision === revisionAvisos.current) {
+        setErrorAvisos(err instanceof Error ? err.message : 'No se pudo actualizar la notificación.');
+      }
+    } finally {
+      if (cambioAviso.current === revision) {
+        cambioAviso.current = null;
+        setActualizandoAviso(false);
+      }
+    }
   };
 
   const manejarCerrarSesion = async () => {
@@ -192,21 +246,19 @@ export default function App() {
     );
   }
 
-  const avisosDelUsuarioActual = filtrarAvisosParaUsuario(
-    avisos,
-    usuarioActual.roles,
-    usuarioActual.id
-  );
-
   return (
     <div className="min-h-screen flex flex-col bg-[#FFFDF7] text-stone-900 pb-8">
       {/* Barra Superior con contador de Avisos (Regla 9) */}
       <TopBar
         usuarioActual={usuarioActual}
         interfazActiva={interfazActiva}
-        onCambiarInterfaz={setInterfazActiva}
-        avisosUsuario={avisosDelUsuarioActual}
-        onMarcarAvisoLeido={manejarMarcarAvisoLeido}
+        onCambiarInterfaz={(codigo) => { setActivoMantenimiento(null); setInterfazActiva(codigo); }}
+        avisosUsuario={avisos}
+        errorAvisos={errorAvisos}
+        cargandoAvisos={cargandoAvisos}
+        actualizandoAviso={actualizandoAviso}
+        onActualizarAvisos={cargarAvisos}
+        onMarcarAvisoLeido={(aviso) => void cambiarEstadoAviso(aviso, true)}
         onCerrarSesion={manejarCerrarSesion}
         temaOscuro={temaOscuro}
         onCambiarTema={() => setTemaOscuro((actual) => !actual)}
@@ -263,20 +315,31 @@ export default function App() {
         {interfazActiva === 'ACOPIO' && (puedeVerVista('ACOPIO', usuarioActual.roles) ? <Acopio usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'PRODUCCION' && (puedeVerVista('PRODUCCION', usuarioActual.roles) ? <Produccion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'INVENTARIO' && (puedeVerVista('INVENTARIO', usuarioActual.roles) ? <Inventario usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
-        {interfazActiva === 'ACTIVOS_TI' && (puedeVerVista('ACTIVOS_TI', usuarioActual.roles) ? <ActivosTI usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
-        {interfazActiva === 'COMERCIALIZACION' && (puedeVerVista('COMERCIALIZACION', usuarioActual.roles) ? <Comercializacion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'ACTIVOS_TI' && (puedeVerVista('ACTIVOS_TI', usuarioActual.roles) ? <ActivosTI usuarioActual={usuarioActual} onProgramarMantenimiento={(id) => {
+          setActivoMantenimiento(id);
+          setInterfazActiva('MANTENIMIENTOS');
+        }} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'MANTENIMIENTOS' && (puedeVerVista('MANTENIMIENTOS', usuarioActual.roles)
+          ? <GestionMantenimientos key={activoMantenimiento ?? 'agenda'} usuarioId={usuarioActual.id} activoInicial={activoMantenimiento} />
+          : <VistaAccesoDenegado />)}
+        {interfazActiva === 'COMERCIALIZACION' && (puedeVerVista('COMERCIALIZACION', usuarioActual.roles) ? <Comercializacion usuarioActual={usuarioActual} onVerComprobantes={() => setInterfazActiva('COMPROBANTES_VENTA')} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'COMPROBANTES_VENTA' && (puedeVerVista('COMPROBANTES_VENTA', usuarioActual.roles) ? <ComprobantesVenta /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'FINANZAS_COBRANZA' && (puedeVerVista('FINANZAS_COBRANZA', usuarioActual.roles) ? <FinanzasCobranza usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'SUBPRODUCTOS_DESPACHOS' && (puedeVerVista('SUBPRODUCTOS_DESPACHOS', usuarioActual.roles) ? <SubproductosDespachos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
-        {interfazActiva === 'NOTIFICACIONES' && (
+        {interfazActiva === 'NOTIFICACIONES' && (puedeVerVista('NOTIFICACIONES', usuarioActual.roles) ? (
           <Notificaciones
-            usuarioActual={usuarioActual}
-            onEstadoAvisoERPActualizado={manejarEstadoAvisoERPActualizado}
+            avisos={avisos}
+            cargando={cargandoAvisos}
+            actualizando={actualizandoAviso}
+            error={errorAvisos}
+            onActualizar={cargarAvisos}
+            onCambiarEstado={cambiarEstadoAviso}
           />
-        )}
+        ) : <VistaAccesoDenegado />)}
         {interfazActiva === 'REPORTES' && <Reportes usuarioActual={usuarioActual} />}
         {interfazActiva === 'PLANILLAS' && (puedeVerVista('PLANILLAS', usuarioActual.roles) ? <Planillas key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
 
-        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'ACTIVOS_TI', 'COMERCIALIZACION', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES', 'PLANILLAS'].includes(interfazActiva) && (
+        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'ACTIVOS_TI', 'MANTENIMIENTOS', 'COMERCIALIZACION', 'COMPROBANTES_VENTA', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES', 'PLANILLAS'].includes(interfazActiva) && (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <h2 className="text-xl font-bold text-stone-900">Módulo en preparación</h2>
             <p className="mt-2 text-sm text-stone-600">
