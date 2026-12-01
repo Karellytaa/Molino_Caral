@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, Plus, RefreshCw } from 'lucide-react';
+import { CalendarClock, Plus, RefreshCw, Search } from 'lucide-react';
 import { GestionActivosTI, obtenerGestionActivosTI } from '../lib/activosTI';
 import {
   avanzarMantenimiento, campoFechaLima, duracionMinutos, estadosMantenimiento, listarMantenimientos,
@@ -17,7 +17,7 @@ function formularioInicial(activo = '', fila?: Mantenimiento) {
     activo, fila: fila?.id, descripcion: fila?.descripcion ?? '',
     inicio: campoFechaLima(fila?.inicio_programado ?? new Date()),
     fin: campoFechaLima(fila?.fin_programado ?? new Date(Date.now() + 3_600_000)),
-    sla: fila?.sla_minutos?.toString() ?? '', tecnico: fila?.tecnico_id ?? '',
+    tecnico: fila?.tecnico_id ?? '',
   };
 }
 
@@ -118,6 +118,12 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
       valor?.toLowerCase().includes(busqueda.trim().toLowerCase())
     )), [filas, filtro, busqueda]);
   const pagina = useTablePagination(visibles);
+  const tarjetas = [
+    { titulo: 'Mantenimientos visibles', cantidad: filas.length, color: 'bg-[#eaf3ec] text-[#197348]' },
+    { titulo: 'En agenda', cantidad: filas.filter((item) => ['PENDIENTE', 'PROGRAMADO'].includes(item.estado)).length, color: 'bg-blue-50 text-blue-800' },
+    { titulo: 'En curso', cantidad: filas.filter((item) => item.estado === 'EN_CURSO').length, color: 'bg-amber-50 text-amber-800' },
+    { titulo: 'Finalizados', cantidad: filas.filter((item) => item.estado === 'FINALIZADO').length, color: 'bg-emerald-50 text-emerald-800' },
+  ];
 
   async function guardar(evento: React.FormEvent) {
     evento.preventDefault();
@@ -125,8 +131,8 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
     setGuardando(true);
     setErrorForm('');
     try {
-      const { fila, sla, ...datos } = form;
-      await programarMantenimiento({ ...datos, id: fila, sla: Number(sla) });
+      const { fila, ...datos } = form;
+      await programarMantenimiento({ ...datos, id: fila });
       setForm(null);
       setMensaje('Mantenimiento programado y asignado.');
       await cargar();
@@ -149,53 +155,131 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarClock className="h-5 w-5" /> Agenda de mantenimientos</h2>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={boton} disabled={cargando || guardando} onClick={() => void cargar()}><RefreshCw className="h-4 w-4" /> Actualizar</button>
-          {activos.length > 0 && <button type="button" className={primario} onClick={() => { setErrorForm(''); setForm(formularioInicial()); }}><Plus className="h-4 w-4" /> Programar mantenimiento</button>}
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <input className="min-h-11 rounded-xl border border-stone-300 px-3 text-sm" type="search" value={busqueda} placeholder="Buscar activo o técnico" aria-label="Buscar activo o técnico" onChange={(e) => setBusqueda(e.target.value)} />
-        <select className="min-h-11 rounded-xl border border-stone-300 px-3 text-sm" aria-label="Estado del mantenimiento" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-          <option value="">Todos los estados</option>
-          {Object.entries(estadosMantenimiento).map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}
-        </select>
-      </div>
-      {mensaje && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{mensaje}</p>}
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {cargando ? <p role="status">Cargando mantenimientos…</p> : !error && (visibles.length === 0
-        ? <p className="text-sm text-stone-600">No hay mantenimientos para esta consulta.</p>
-        : <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-stone-200"><tr>
-                {['Activo y descripción','Registro','Inicio y fin programados','Tiempo previsto / real','SLA','Técnico','Estado','Acciones'].map((texto) => <th className="p-3" scope="col" key={texto}>{texto}</th>)}
-              </tr></thead>
-              <tbody className="divide-y divide-stone-200">{pagina.pageRows.map((item) => {
-                const sede = gestion?.activos.find((a) => a.id === item.activo_id)?.sucursal_id;
-                const previsto = duracionMinutos(item.inicio_programado, item.fin_programado);
-                const real = duracionMinutos(item.inicio_real, item.fin_real);
-                return <tr key={item.id}>
-                  <th className="min-w-40 p-3" scope="row">{item.activo?.nombre ?? 'Activo'}<span className="block font-normal text-stone-600">{item.descripcion}</span></th>
-                  <td className="whitespace-nowrap p-3">{formatearFechaPeru(item.fecha_registro)}</td>
-                  <td className="whitespace-nowrap p-3">{formatearFechaPeru(item.inicio_programado ?? '')}<span className="block">{formatearFechaPeru(item.fin_programado ?? '')}</span></td>
-                  <td className="p-3">{previsto === null ? '—' : `${previsto} min`} / {real === null ? '—' : `${real} min`}{item.fin_real && <span className="block text-xs">{formatearFechaPeru(item.fin_real)}</span>}</td>
-                  <td className="p-3">{item.sla_minutos ? `${item.sla_minutos} min` : '—'}{real !== null && item.sla_minutos && <span className="block text-xs">{real <= item.sla_minutos ? 'Cumplido' : 'Excedido'}</span>}</td>
-                  <td className="p-3">{item.tecnico?.nombre ?? '—'}</td>
-                  <td className="p-3">{estadosMantenimiento[item.estado]}{item.detalle_cierre && <span className="block text-xs">{item.detalle_cierre}</span>}</td>
-                  <td className="p-3">{sede && puedeGestionar(sede) && ['PENDIENTE','PROGRAMADO'].includes(item.estado) && <div className="flex gap-2">
-                    <button type="button" className={boton} disabled={guardando} onClick={() => { setErrorForm(''); setForm(formularioInicial(item.activo_id, item)); }}>{item.estado === 'PENDIENTE' ? 'Asignar' : 'Reprogramar'}</button>
-                    <button type="button" className={boton} disabled={guardando} onClick={() => void cancelar(item)}>Cancelar</button>
-                  </div>}</td>
-                </tr>;
-              })}</tbody>
-            </table>
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf3ec] text-[#197348]">
+              <CalendarClock className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-xl font-bold text-stone-900">Agenda de mantenimientos</h2>
+              <p className="mt-1 text-sm text-stone-600">Programa trabajos, asigna técnicos y consulta fechas, duración y SLA.</p>
+            </div>
           </div>
-          <TablePagination page={pagina.page} totalPages={pagina.totalPages} totalRows={pagina.totalRows} onPageChange={pagina.setPage} />
-        </>)}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={boton} disabled={cargando || guardando} onClick={() => void cargar()}>
+              <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} /> Actualizar
+            </button>
+            {activos.length > 0 && <button type="button" className={primario} onClick={() => { setErrorForm(''); setForm(formularioInicial()); }}>
+              <Plus className="h-4 w-4" /> Programar mantenimiento
+            </button>}
+          </div>
+        </div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {tarjetas.map(({ titulo, cantidad, color }) => (
+            <div key={titulo} className="rounded-xl border border-stone-200 bg-white p-4">
+              <span className={`mb-2 inline-flex h-9 w-9 items-center justify-center rounded-lg ${color}`}>
+                <CalendarClock className="h-4 w-4" />
+              </span>
+              <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">{titulo}</p>
+              <p className="mt-1 text-2xl font-bold text-stone-900">{cargando ? '—' : cantidad}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {mensaje && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{mensaje}</div>}
+      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">{error}</div>}
+
+      <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="grid gap-3 sm:grid-cols-[minmax(16rem,1fr)_minmax(12rem,0.6fr)]">
+          <label className="relative block">
+            <span className="sr-only">Buscar activo, técnico o descripción</span>
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+            <input
+              className="min-h-11 w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-10 pr-3 text-sm text-stone-900 focus:border-emerald-700 focus:bg-white focus:outline-none"
+              type="search"
+              value={busqueda}
+              placeholder="Buscar activo, técnico o descripción..."
+              aria-label="Buscar activo, técnico o descripción"
+              onChange={(e) => setBusqueda(e.target.value)}
+            />
+          </label>
+          <select
+            className="min-h-11 rounded-xl border border-stone-300 bg-stone-50/60 px-3 text-sm text-stone-900"
+            aria-label="Filtrar por estado del mantenimiento"
+            value={filtro}
+            onChange={(e) => setFiltro(e.target.value)}
+          >
+            <option value="">Todos los estados</option>
+            {Object.entries(estadosMantenimiento).map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}
+          </select>
+        </div>
+        <div className="mt-4 border-t border-stone-200 pt-4">
+          <p className="text-sm text-stone-600">{visibles.length} mantenimientos coinciden con los filtros</p>
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+        <div className="border-b border-stone-200 p-4">
+          <h2 className="font-bold text-stone-900">Registro de mantenimientos</h2>
+          <p className="mt-1 text-xs text-stone-500">Programa, asigna y consulta el estado y cumplimiento de los trabajos.</p>
+        </div>
+        {cargando ? <p role="status" className="p-10 text-center text-sm text-stone-500">Cargando mantenimientos...</p> : error ? (
+          <p className="p-10 text-center text-sm text-stone-500">No se pudo cargar la agenda de mantenimientos.</p>
+        ) : visibles.length === 0 ? (
+          <div className="p-10 text-center">
+            <CalendarClock className="mx-auto h-8 w-8 text-stone-400" />
+            <p className="mt-3 text-sm font-semibold text-stone-700">No hay mantenimientos para mostrar.</p>
+            <p className="mt-1 text-xs text-stone-500">Prueba con otros filtros o programa un mantenimiento nuevo.</p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1150px] text-left text-sm">
+                <thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr>
+                  {['Activo y descripción','Registro','Inicio y fin programados','Tiempo previsto / real','SLA previsto / real','Técnico','Estado','Acciones'].map((texto) => <th className="px-4 py-3" scope="col" key={texto}>{texto}</th>)}
+                </tr></thead>
+                <tbody className="divide-y divide-stone-200">{pagina.pageRows.map((item) => {
+                  const sede = gestion?.activos.find((a) => a.id === item.activo_id)?.sucursal_id;
+                  const previsto = duracionMinutos(item.inicio_programado, item.fin_programado);
+                  const real = duracionMinutos(item.inicio_real, item.fin_real);
+                  return <tr key={item.id} className="hover:bg-stone-50/70">
+                    <th className="min-w-40 px-4 py-3.5" scope="row">
+                      <p className="font-semibold text-stone-900">{item.activo?.nombre ?? 'Activo'}</p>
+                      <p className="text-xs font-normal text-stone-500">{item.descripcion}</p>
+                    </th>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-stone-600">{formatearFechaPeru(item.fecha_registro)}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-stone-700">
+                      {formatearFechaPeru(item.inicio_programado ?? '')}<span className="block">{formatearFechaPeru(item.fin_programado ?? '')}</span>
+                    </td>
+                    <td className="px-4 py-3.5 text-stone-700">
+                      {previsto === null ? '—' : `${previsto} min`} / {real === null ? '—' : `${real} min`}
+                      {item.fin_real && <span className="block text-xs text-stone-500">{formatearFechaPeru(item.fin_real)}</span>}
+                    </td>
+                    <td className="px-4 py-3.5 text-stone-700">
+                      {item.sla_minutos === null ? '—' : <>{item.sla_minutos} min / {real === null ? '—' : `${real} min`}</>}
+                      {real !== null && item.sla_minutos !== null && <span className="block text-xs">{real <= item.sla_minutos ? 'Cumplido' : 'Excedido'}</span>}
+                    </td>
+                    <td className="px-4 py-3.5 text-stone-700">{item.tecnico?.nombre ?? '—'}</td>
+                    <td className="px-4 py-3.5 text-stone-700">
+                      {estadosMantenimiento[item.estado]}{item.detalle_cierre && <span className="block text-xs text-stone-500">{item.detalle_cierre}</span>}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {sede && puedeGestionar(sede) && ['PENDIENTE','PROGRAMADO'].includes(item.estado) && <div className="flex gap-2">
+                        <button type="button" className={boton} disabled={guardando} onClick={() => { setErrorForm(''); setForm(formularioInicial(item.activo_id, item)); }}>{item.estado === 'PENDIENTE' ? 'Asignar' : 'Reprogramar'}</button>
+                        <button type="button" className={boton} disabled={guardando} onClick={() => void cancelar(item)}>Cancelar</button>
+                      </div>}
+                    </td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+            <TablePagination page={pagina.page} totalPages={pagina.totalPages} totalRows={pagina.totalRows} onPageChange={pagina.setPage} />
+          </>
+        )}
+      </section>
 
       {form && <div role="dialog" aria-modal="true" aria-labelledby="titulo-programacion"
         className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
@@ -213,8 +297,7 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-semibold">Inicio programado<input required type="datetime-local" className={campo} value={form.inicio} onChange={(e) => setForm({ ...form, inicio: e.target.value })} /></label>
               <label className="text-sm font-semibold">Fin programado<input required min={form.inicio} type="datetime-local" className={campo} value={form.fin} onChange={(e) => setForm({ ...form, fin: e.target.value })} /></label>
-              <label className="text-sm font-semibold">SLA (minutos)<input required type="number" min="1" max="2147483647" step="1" className={campo} value={form.sla} onChange={(e) => setForm({ ...form, sla: e.target.value })} /></label>
-              {form.inicio && form.fin && form.inicio < form.fin && <p className="self-center text-sm">Duración prevista: {duracionMinutos(form.inicio + '-05:00', form.fin + '-05:00')} min</p>}
+              {form.inicio && form.fin && form.inicio < form.fin && <p className="self-center text-sm">Duración prevista: {duracionMinutos(form.inicio + '-05:00', form.fin + '-05:00')} min. Se usará como SLA previsto; el tiempo real se calculará al finalizar.</p>}
             </div>
             <label className="block text-sm font-semibold" htmlFor="tecnico-mantenimiento">Técnico</label>
             <select id="tecnico-mantenimiento" required className={campo} value={form.tecnico} disabled={cargandoTecnicos || !form.activo} onChange={(e) => setForm({ ...form, tecnico: e.target.value })}>
@@ -231,6 +314,6 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
           </div>
         </form>
       </div>}
-    </section>
+    </div>
   );
 }
