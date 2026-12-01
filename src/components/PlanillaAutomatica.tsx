@@ -601,7 +601,7 @@ export function PlanillaAutomatica({
 
   const regimenCompatible =
     !!f &&
-    f.fuente.regimen_laboral === 'GENERAL' &&
+    (f.fuente.regimen_laboral === 'GENERAL' || f.fuente.regimen_laboral === 'PEQUENA_EMPRESA') &&
     (
       f.fuente.regimen_pensionario === 'AFP' ||
       f.fuente.regimen_pensionario === 'ONP'
@@ -1477,4 +1477,4 @@ export function PlanillaAutomatica({
 
   );
 
-}
+}

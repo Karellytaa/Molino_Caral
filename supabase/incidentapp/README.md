@@ -20,7 +20,7 @@ Para implementar el cliente, consulta la [guía de integración para Android Stu
 
 ## Contexto de la aplicación e identidad visual
 
-IncidentApp es la aplicación móvil complementaria del ERP Ligero Molino Caral S.A.C., con sede en Chongoyape, Lambayeque. Su propósito es reportar y dar seguimiento a incidentes operativos y de mantenimiento: registrar el problema, asociarlo a una empresa y sucursal, asignar técnicos, actualizar estados y consultar evidencias o notificaciones. El backend usa tablas y roles `inc_*` independientes, aunque comparte el proyecto Supabase con el ERP; no se deben heredar automáticamente los permisos `gerente_general` ni mezclar los roles de ambos sistemas.
+IncidentApp es la aplicación móvil complementaria del ERP Ligero de Molino Caral (DISTRIBUIDORA E IMPORTADORA CARAL S.A.C.), con sede en Chongoyape, Lambayeque. Su propósito es reportar y dar seguimiento a incidentes operativos y de mantenimiento: registrar el problema, asociarlo a una empresa y sucursal, asignar técnicos, actualizar estados y consultar evidencias o notificaciones. El backend usa tablas y roles `inc_*` independientes, aunque comparte el proyecto Supabase con el ERP; no se deben heredar automáticamente los permisos `gerente_general` ni mezclar los roles de ambos sistemas.
 
 La interfaz móvil debe conservar la identidad visual del ERP: una apariencia clara, operativa y legible, con verde como color principal y dorado como acento. La paleta existente en `src/index.css` es:
 

@@ -74,7 +74,7 @@ export const PlanillaMensual:React.FC<{usuarioActual:PerfilUsuario}> = ({usuario
     if(q.ausencias_sin_clasificar>0)alertas.push('Hay ausencias sin clasificar.');
     if(q.descansos_feriados_trabajados>0)alertas.push('Hay descansos o feriados trabajados.');
     if(q.jornadas_extensas>0)alertas.push('Hay jornadas efectivas superiores a 12 horas.');
-    if(q.regimen_laboral!=='GENERAL')alertas.push('El régimen laboral requiere revisar las bases.');
+    if(q.regimen_laboral!=='GENERAL'&&q.regimen_laboral!=='PEQUENA_EMPRESA')alertas.push('El régimen laboral requiere revisar las bases.');
     if(fuentes.filter(x=>x.colaborador_id===f.colaborador_id).length>1)alertas.push('Hay varios contratos del trabajador en el periodo.');
     const sinResolver=asistencias.some(a=>a.contrato_id===f.contrato_id&&a.tipo_dia==='LABORABLE'&&a.estado==='PRESENTE'&&
       Math.max(0,a.minutos_trabajados-a.minutos_programados)>

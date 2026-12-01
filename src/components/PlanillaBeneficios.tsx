@@ -6,6 +6,7 @@ import { listarPlanillas } from '../lib/planillas';
 import { calcularBeneficio, listarBeneficios, obtenerParametrosMes } from '../lib/planillaAutomatica';
 import { supabase } from '../lib/supabase';
 import { formatearSoles } from '../utils/erpRules';
+import { NOMBRE_REGIMEN, REGLAS_REGIMEN, type RegimenLaboral } from '../config/empresa';
 
 const panel = 'rounded-2xl border border-stone-200 bg-white p-5 shadow-sm';
 const campo = 'w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900';
@@ -21,6 +22,12 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const dia = 86400000;
 const red = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const menor = (a: string, b: string) => a < b ? a : b;
+const reglas = (r: string) => REGLAS_REGIMEN[(r in REGLAS_REGIMEN ? r : 'OTRO') as RegimenLaboral];
+// Régimen general y pequeña empresa: CTS, gratificación y vacaciones. Microempresa: solo vacaciones.
+function regimenAdmite(r: string, tipo: TipoBeneficio) {
+  if (r === 'GENERAL' || r === 'PEQUENA_EMPRESA') return true;
+  return r === 'MICROEMPRESA' && tipo === 'VACACIONES';
+}
 const mayor = (a: string, b: string) => a > b ? a : b;
 
 function sumarMeses(s: string, cantidad: number) {
@@ -110,6 +117,7 @@ async function preparar(c: ContratoPlanilla, tipo: TipoBeneficio, corte: string,
     form.meses = Math.floor(total / 30);
     form.dias = total % 30;
     if (!antiguedadMinima) alertas.push('El contrato aún no alcanza un mes de servicios. CTS provisional en cero, salvo continuidad previa.');
+    if (c.regimen_laboral === 'PEQUENA_EMPRESA') alertas.push('Pequeña empresa: CTS de 15 remuneraciones diarias por año (mitad del régimen general), con tope acumulado de 90 remuneraciones diarias. Ingresa la media gratificación percibida.');
     if (!['04-30', '10-31'].includes(corte.slice(5))) alertas.push('CTS acumulada al corte elegido; no es un depósito semestral ordinario.');
     const d = fecha(corte), y = d.getUTCFullYear(), m = d.getUTCMonth();
     const gratiMes = iso(new Date(Date.UTC(m < 4 ? y - 1 : y, m < 4 || m >= 10 ? 11 : 6, 1)));
@@ -127,14 +135,16 @@ async function preparar(c: ContratoPlanilla, tipo: TipoBeneficio, corte: string,
   } else if (tipo === 'GRATIFICACION') {
     form.meses = Math.min(6, p.completos);
     form.tasa = NaN;
+    if (c.regimen_laboral === 'PEQUENA_EMPRESA') alertas.push('Pequeña empresa: la gratificación es media remuneración en julio y en diciembre, más la bonificación extraordinaria.');
     if (form.meses > 0) alertas.push('Selecciona la cobertura real EsSalud o EPS; el contrato no contiene ese dato.');
     else alertas.push('No hay meses calendario completos en el semestre al corte seleccionado.');
   } else {
     const anos = anosCumplidos(c.fecha_inicio, corte);
-    form.derecho = anos * 30 <= 365 ? anos * 30 : NaN;
-    if (anos * 30 > 365) alertas.push('El derecho teórico excede el límite del registro (365 días). Revisa los periodos de vacaciones por separado.');
+    const diasPorAno = reglas(c.regimen_laboral).diasVacaciones;
+    form.derecho = anos * diasPorAno <= 365 ? anos * diasPorAno : NaN;
+    if (anos * diasPorAno > 365) alertas.push('El derecho teórico excede el límite del registro (365 días). Revisa los periodos de vacaciones por separado.');
     form.tomado = anos > 0 || vacacionesRegistradas > 0 || anteriores ? NaN : 0;
-    if (anos > 0) alertas.push('El derecho sugerido supone 30 días por año y cumplimiento del récord. Verifica el derecho real y días gozados.');
+    if (anos > 0) alertas.push(`El derecho sugerido supone ${diasPorAno} días por año (${NOMBRE_REGIMEN[(c.regimen_laboral in NOMBRE_REGIMEN ? c.regimen_laboral : 'OTRO') as RegimenLaboral]}) y cumplimiento del récord. Verifica el derecho real y días gozados.`);
     if (vacacionesRegistradas) alertas.push(`${vacacionesRegistradas} jornadas con vacaciones aprobadas; no equivalen necesariamente a días naturales gozados.`);
     if (anos === 0) alertas.push('Todavía no se cumple un año en este contrato. No se calculan vacaciones truncas ni anticipadas.');
   }
@@ -144,9 +154,10 @@ async function preparar(c: ContratoPlanilla, tipo: TipoBeneficio, corte: string,
 }
 
 type CampoNumerico = 'base' | 'meses' | 'dias' | 'grati' | 'derecho' | 'tomado';
-function vistaPrevia(tipo: TipoBeneficio, f: EntradaBeneficio) {
-  if (tipo === 'CTS') { const monto = red((f.base + f.grati / 6) * (f.meses / 12 + f.dias / 360)); return { monto, bono: 0, total: monto, saldo: 0 }; }
-  if (tipo === 'GRATIFICACION') { const monto = red(f.base * f.meses / 6), bono = f.meses === 0 ? 0 : red(monto * f.tasa / 100); return { monto, bono, total: red(monto + bono), saldo: 0 }; }
+function vistaPrevia(tipo: TipoBeneficio, f: EntradaBeneficio, regimen: string) {
+  const r = reglas(regimen);
+  if (tipo === 'CTS') { const monto = red((f.base + f.grati / 6) * (f.meses / 12 + f.dias / 360) * r.factorCts); return { monto, bono: 0, total: monto, saldo: 0 }; }
+  if (tipo === 'GRATIFICACION') { const monto = red(f.base * f.meses / 6 * r.factorGratificacion), bono = f.meses === 0 ? 0 : red(monto * f.tasa / 100); return { monto, bono, total: red(monto + bono), saldo: 0 }; }
   const saldo = f.derecho - f.tomado, monto = red(f.base * saldo / 30); return { monto, bono: 0, total: monto, saldo };
 }
 
@@ -188,7 +199,7 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
 
   useEffect(() => {
     setResultado(null); setDatos(null); setForm(inicial); setMensaje('');
-    if (!permitido || cargando || !c || corte < c.fecha_inicio || corte > maxCorte || c.regimen_laboral !== 'GENERAL') { setPreparando(false); return; }
+    if (!permitido || cargando || !c || corte < c.fecha_inicio || corte > maxCorte || !regimenAdmite(c.regimen_laboral, tipo)) { setPreparando(false); return; }
     let vigente = true;
     setPreparando(true); setError('');
     preparar(c, tipo, corte, contratos, historial).then(d => {
@@ -209,8 +220,8 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
     && (tipo !== 'CTS' || (Number.isInteger(form.meses) && Number.isInteger(form.dias) && form.meses * 30 + form.dias <= 180))
     && (tipo !== 'GRATIFICACION' || (Number.isInteger(form.meses) && (form.meses === 0 || [9, 6.75].includes(form.tasa))))
     && (tipo !== 'VACACIONES' || form.tomado <= form.derecho);
-  const previo = datos && valoresValidos ? vistaPrevia(tipo, form) : null;
-  const listo = !!c && !!datos && !bloqueado && c.regimen_laboral === 'GENERAL' && corte >= c.fecha_inicio && corte <= maxCorte && valoresValidos && form.verificado && !!form.sustento.trim() && form.sustento.trim().length <= 300;
+  const previo = datos && valoresValidos && c ? vistaPrevia(tipo, form, c.regimen_laboral) : null;
+  const listo = !!c && !!datos && !bloqueado && regimenAdmite(c.regimen_laboral, tipo) && corte >= c.fecha_inicio && corte <= maxCorte && valoresValidos && form.verificado && !!form.sustento.trim() && form.sustento.trim().length <= 300;
 
   async function generar() {
     if (!listo || !c) return;
@@ -235,18 +246,18 @@ export function PlanillaBeneficios({ usuarioActual }: { usuarioActual: PerfilUsu
 
   if (!permitido) return <div className={panel}>Acceso no autorizado.</div>;
   return <div className="space-y-5">
-    <section className={panel}><div className="flex justify-between gap-3"><div><h2 className="font-bold">Beneficios sociales</h2><p className="text-sm text-stone-500">Estimaciones de CTS, gratificaciones y vacaciones del régimen general.</p></div><button className={secundario} disabled={bloqueado} onClick={() => { setRevision(null); void cargar(); }}>Actualizar</button></div></section>
+    <section className={panel}><div className="flex justify-between gap-3"><div><h2 className="font-bold">Beneficios sociales</h2><p className="text-sm text-stone-500">Estimaciones de CTS, gratificaciones y vacaciones según el régimen laboral del contrato (pequeña empresa o régimen general).</p></div><button className={secundario} disabled={bloqueado} onClick={() => { setRevision(null); void cargar(); }}>Actualizar</button></div></section>
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {mensaje && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{mensaje}</p>}
     <section className={panel}>
       <h3 className="mb-4 font-semibold">Nueva estimación</h3>
       <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-sm">Colaborador y contrato<select className={campo} value={id} disabled={cargando || ocupado} onChange={e => { const nuevo = contratos.find(x => x.id === e.target.value); setRevision(null); setId(e.target.value); if (nuevo) setCorte(mayor(nuevo.fecha_inicio, menor(hoy(), nuevo.fecha_fin || hoy()))); }}><option value="">Seleccionar</option>{contratos.map(x => <option value={x.id} key={x.id}>{nombre(x.colaborador_id)} · {x.fecha_inicio} · {x.regimen_laboral}</option>)}</select></label>
+        <label className="text-sm">Colaborador y contrato<select className={campo} value={id} disabled={cargando || ocupado} onChange={e => { const nuevo = contratos.find(x => x.id === e.target.value); setRevision(null); setId(e.target.value); if (nuevo) setCorte(mayor(nuevo.fecha_inicio, menor(hoy(), nuevo.fecha_fin || hoy()))); }}><option value="">Seleccionar</option>{contratos.map(x => <option value={x.id} key={x.id}>{nombre(x.colaborador_id)} · {x.fecha_inicio} · {NOMBRE_REGIMEN[(x.regimen_laboral in NOMBRE_REGIMEN ? x.regimen_laboral : 'OTRO') as RegimenLaboral]}</option>)}</select></label>
         <label className="text-sm">Beneficio<select className={campo} value={tipo} disabled={cargando || ocupado} onChange={e => { setRevision(null); setTipo(e.target.value as TipoBeneficio); }}>{Object.entries(nombres).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="text-sm">Fecha de corte<input className={campo} type="date" value={corte} min={c?.fecha_inicio} max={maxCorte} disabled={cargando || ocupado} onChange={e => { if (e.target.value) { setRevision(null); setCorte(e.target.value); } }}/></label>
       </div>
       {c && tipo === 'CTS' && ultimoCierreCTS(maxCorte) >= c.fecha_inicio && <button type="button" className={`${secundario} mt-3`} disabled={cargando || ocupado} onClick={() => { setRevision(null); setCorte(ultimoCierreCTS(maxCorte)); }}>Usar último cierre CTS</button>}
-      {cargando || preparando ? <p className="mt-4 text-sm text-stone-500">Recuperando información y calculando...</p> : c && c.regimen_laboral !== 'GENERAL' ? <p className="mt-4 text-sm text-amber-800">Este régimen requiere cálculo especializado.</p> : c && (corte < c.fecha_inicio || corte > maxCorte) ? <p className="mt-4 text-sm text-amber-800">Selecciona un corte válido dentro del contrato y no posterior a hoy.</p> : null}
+      {cargando || preparando ? <p className="mt-4 text-sm text-stone-500">Recuperando información y calculando...</p> : c && !regimenAdmite(c.regimen_laboral, tipo) ? <p className="mt-4 text-sm text-amber-800">{c.regimen_laboral === 'MICROEMPRESA' ? 'En la microempresa no corresponde CTS ni gratificación.' : 'Este régimen requiere cálculo especializado.'}</p> : c && (corte < c.fecha_inicio || corte > maxCorte) ? <p className="mt-4 text-sm text-amber-800">Selecciona un corte válido dentro del contrato y no posterior a hoy.</p> : null}
       {c && datos && !preparando && !cargando && <form className="mt-4 space-y-4" onSubmit={e => { e.preventDefault(); void generar(); }}>
         <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">{nombres[tipo]} · {nombre(c.colaborador_id)}</h4><button type="button" className={secundario} disabled={bloqueado} onClick={() => { setRevision(null); setRecarga(n => n + 1); }}>Recalcular desde registros</button></div>
         <p className="text-sm text-stone-500">Periodo de referencia: {datos.desde} al {corte} · {datos.jornadas} jornadas registradas</p>

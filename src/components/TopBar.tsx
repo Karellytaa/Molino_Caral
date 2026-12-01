@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { EMPRESA } from '../config/empresa';
 import {
   Bell,
   BookOpen,
@@ -203,7 +204,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           <img src="/logo-caral.png" alt="Logo de Molino Caral" className="h-10 w-10 rounded-lg object-contain" />
           <span className="hidden whitespace-nowrap text-xl font-extrabold tracking-tight sm:inline">
-            Molino Caral S.A.C.
+            {EMPRESA.nombreComercial}
           </span>
         </button>
 

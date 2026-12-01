@@ -102,7 +102,7 @@ Usa cuentas de prueba propias de Supabase Auth con sus perfiles y roles asignado
 - **Compras/acopio:** inicia sesión como `operario`, `gerente_acopio` o `gerente_general`; abre un lote y registra una boleta recibida con archivo adjunto. Comprueba que aparece en el historial y que **Ver archivo** abre una URL temporal. Intenta registrar el mismo proveedor, tipo, serie y número de nuevo: debe rechazarse como duplicado. Anula el primer registro con motivo y verifica que permanece en el historial.
 - **Sin permiso:** usa un usuario sin los roles anteriores e intenta emitir/anular documentos de venta o registrar/anular comprobantes de proveedor. El servidor debe rechazar las operaciones; ocultar o mostrar botones en la interfaz no sustituye esta validación.
 - **Validaciones:** prueba un documento de proveedor que no sea DNI de 8 dígitos ni RUC de 11, un importe cero, un adjunto mayor de 10 MB y una extensión o formato no permitido; deben rechazarse.
-- **PDF:** confirma que los PDF muestran el logo, RUC `20600470583`, el nombre `Molino Caral S.A.C.` y la leyenda de documento interno. Revisa que el importe no tenga IGV añadido o desglosado.
+- **PDF:** confirma que los PDF muestran el logo, RUC `20600470583`, la razón social `DISTRIBUIDORA E IMPORTADORA CARAL S.A.C.` (nombre comercial Molino Caral) y la leyenda de documento interno. Revisa que el importe no tenga IGV añadido o desglosado.
 
 La migración incluye ejemplos SQL con `SET LOCAL ROLE authenticated`, `request.jwt.claim.sub` y `ROLLBACK`. Para verificar el ciclo completo (subida a Storage, vista previa, anulación y reemisión), realiza además las pruebas desde la interfaz.
 

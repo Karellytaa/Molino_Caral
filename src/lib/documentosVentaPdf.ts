@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { EMPRESA } from '../config/empresa';
 import autoTable from 'jspdf-autotable';
 import { ComprobanteProveedor, DocumentoInternoVenta, folioDocumentoVenta } from './documentosVentaCompra';
 import { cargarLogoCaral } from './logoCaral';
@@ -62,10 +63,12 @@ export async function generarPdfDocumentoVenta(documento: DocumentoInternoVenta,
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(19);
   doc.setTextColor(...rgb(TEXTO));
-  doc.text('Molino Caral S.A.C.', margin + 31, 18);
+  doc.text(EMPRESA.nombreComercial, margin + 31, 18);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.text(`RUC: ${RUC_CARAL}`, margin + 31, 24);
+  doc.text(`${EMPRESA.razonSocial} · RUC: ${RUC_CARAL}`, margin + 31, 24);
+  doc.setFontSize(8);
+  doc.text(EMPRESA.domicilioFiscal, margin + 31, 29);
   doc.setDrawColor(...rgb(VERDE));
   doc.setLineWidth(1.2);
   doc.line(margin, 38, pageWidth - margin, 38);
@@ -208,10 +211,10 @@ export async function descargarPdfListadoProveedores(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
   doc.setTextColor(...rgb(TEXTO));
-  doc.text('Molino Caral S.A.C.', margin + 29, 17);
+  doc.text(EMPRESA.nombreComercial, margin + 29, 17);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.text(`RUC: ${RUC_CARAL} · Listado de comprobantes recibidos`, margin + 29, 24);
+  doc.text(`${EMPRESA.razonSocial} · RUC: ${RUC_CARAL} · Listado de comprobantes recibidos`, margin + 29, 24);
   doc.setFillColor(...rgb(DORADO));
   doc.roundedRect(margin, 34, pageWidth - margin * 2, 8, 1, 1, 'F');
   doc.setFont('helvetica', 'bold');

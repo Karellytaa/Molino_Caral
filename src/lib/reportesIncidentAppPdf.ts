@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { EMPRESA } from '../config/empresa';
 import autoTable from 'jspdf-autotable';
 import { cargarLogoCaral } from './logoCaral';
 import {
@@ -394,10 +395,10 @@ export async function exportarReporteIncidentAppPdf({
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(20);
   setTextColor(COLORES.texto);
-  doc.text('Molino Caral S.A.C.', margin + 24, cursorY + 7);
+  doc.text(EMPRESA.nombreComercial, margin + 24, cursorY + 7);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text('RUC: 20600470583', margin + 24, cursorY + 13);
+  doc.text(`${EMPRESA.razonSocial} · RUC: ${EMPRESA.ruc}`, margin + 24, cursorY + 13);
   setDrawColor(COLORES.verde);
   doc.setLineWidth(1);
   doc.line(margin, cursorY + 20, pageWidth - margin, cursorY + 20);

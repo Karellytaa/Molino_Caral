@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { EMPRESA, NOMBRE_REGIMEN } from '../config/empresa';
 import { RefreshCw } from 'lucide-react';
 import type { PerfilUsuario } from '../types/erp';
 import type { ContratoPlanilla, DetalleBorradorPlanilla, PrevisualizacionPlanilla, ParametrosLiquidacion, ResultadoLiquidacion, LiquidacionPlanilla } from '../types/planillas';
@@ -19,7 +20,7 @@ type Numerico=typeof campos[number][0];
 type Form=Record<Numerico,string>&{modalidad:ParametrosLiquidacion['modalidad']|'';sustento:string;verificado:boolean};
 const msg=(e:unknown)=>e instanceof Error?e.message:'No se pudo completar la operación.';
 // Usa únicamente parámetros registrados para el mes seleccionado.
-// Las bases comunes son sugerencias para el régimen general, no para excepciones.
+// Las bases comunes son sugerencias para el régimen general y la pequeña empresa, no para excepciones.
 type ContratoConModalidad = ContratoPlanilla & { modalidad_afp?: 'FLUJO'|'SALDO'|null };
 const numero=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0?String(n):'';
 function comision(cfg:ConfiguracionMes|null,afp:string|null,modalidad:Form['modalidad']) {
@@ -68,7 +69,7 @@ export function PlanillaLiquidacion({usuarioActual}:{usuarioActual:PerfilUsuario
   const vigente=(d:DetalleBorradorPlanilla)=>fuentes.some(x=>x.contrato_id===d.contrato_id&&x.fuente.huella===d.fuente.huella);
   const guardada=(d:DetalleBorradorPlanilla)=>liquidaciones.find(l=>l.detalle_id===d.id);
   const actualizada=(d:DetalleBorradorPlanilla,l:LiquidacionPlanilla|undefined)=>{if(!l||!vigente(d)||l.borrador_actualizado_en!==d.actualizado_en)return false;const version=(l.parametros as unknown as Record<string,unknown>).parametros_mes_actualizado_en;return !version||version===versionParametros;};
-  const admiteAutomatico=(x:PrevisualizacionPlanilla)=>x.fuente.regimen_laboral==='GENERAL'&&['AFP','ONP'].includes(x.fuente.regimen_pensionario)&&!x.fuente.descansos_feriados_trabajados&&fuentes.filter(y=>y.colaborador_id===x.colaborador_id).length===1;
+  const admiteAutomatico=(x:PrevisualizacionPlanilla)=>['GENERAL','PEQUENA_EMPRESA'].includes(x.fuente.regimen_laboral)&&['AFP','ONP'].includes(x.fuente.regimen_pensionario)&&!x.fuente.descansos_feriados_trabajados&&fuentes.filter(y=>y.colaborador_id===x.colaborador_id).length===1;
   // Imprime exclusivamente una liquidación guardada y vigente.
   function imprimir(d:DetalleBorradorPlanilla){
     const l=guardada(d);
@@ -86,11 +87,13 @@ export function PlanillaLiquidacion({usuarioActual}:{usuarioActual:PerfilUsuario
     const agregar=(padre:HTMLElement,tag:string,texto:string,clase?:string)=>{const el=doc.createElement(tag);el.textContent=texto;if(clase)el.className=clase;padre.appendChild(el);return el;};
     const cuerpo=doc.body;
     const cabecera=agregar(cuerpo,'header','','cabecera');
-    agregar(cabecera,'h1','MOLINO CARAL S.A.C.');
+    agregar(cabecera,'h1',EMPRESA.razonSocial);
+    agregar(cabecera,'p','RUC '+EMPRESA.ruc+' · '+EMPRESA.domicilioFiscal);
     agregar(cabecera,'p','Boleta de remuneraciones — '+mes);
     agregar(cuerpo,'p','Documento provisional: no acredita aprobación ni pago.','aviso');
     agregar(cuerpo,'p','Colaborador: '+trabajador.nombre);
     agregar(cuerpo,'p','Periodo: '+d.fuente.inicio+' al '+d.fuente.fin);
+    agregar(cuerpo,'p','Régimen laboral: '+(NOMBRE_REGIMEN[d.fuente.regimen_laboral as keyof typeof NOMBRE_REGIMEN]||d.fuente.regimen_laboral));
     agregar(cuerpo,'p','Régimen pensionario: '+d.fuente.regimen_pensionario+' '+(d.fuente.afp||''));
     agregar(cuerpo,'p','Horas extras aprobadas: '+(d.fuente.minutos_extra_aprobados/60).toFixed(2)+' h');
     const r=l.resultado;
