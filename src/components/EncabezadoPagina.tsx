@@ -22,8 +22,8 @@ const paginas: Record<string, { titulo: string; descripcion: string }> = {
     descripcion:
       'Administra la información base de agricultores, clientes, productos y otros registros del molino.',
   },
-  ACOPIO: { titulo: 'Acopio', descripcion: 'Gestiona la recepción y los lotes de arroz cáscara.' },
-  PRODUCCION: { titulo: 'Gestión de producción', descripcion: 'Gestiona lotes, procesamiento, salidas y rendimiento del molino.' },
+  ACOPIO: { titulo: 'Acopio', descripcion: 'Gestiona la recepción y los lotes de arroz cáscara y los comprobantes a agricultores.' },
+  PRODUCCION: { titulo: 'Gestión de producción', descripcion: 'Lotes, plan de capacidad, calidad, trazabilidad, mantenimiento preventivo y costos.' },
   INVENTARIO: { titulo: 'Inventario', descripcion: 'Controla existencias, movimientos y ubicaciones.' },
   ACTIVOS_TI: {
     titulo: 'Registro de activos',
@@ -32,7 +32,8 @@ const paginas: Record<string, { titulo: string; descripcion: string }> = {
   MANTENIMIENTOS: { titulo: 'Gestión de mantenimientos', descripcion: 'Programa trabajos, asigna técnicos y consulta fechas, duración y SLA.' },
   COMERCIALIZACION: { titulo: 'Comercialización', descripcion: 'Gestiona pedidos, ventas y atención comercial.' },
   COMPROBANTES_VENTA: { titulo: 'Comprobantes de venta', descripcion: 'Consulta y reimprime el historial de comprobantes internos.' },
-  FINANZAS_COBRANZA: { titulo: 'Finanzas y Cobranza', descripcion: 'Consulta cartera, cobros y saldos pendientes.' },
+  FINANZAS_COBRANZA: { titulo: 'Finanzas y Cobranza', descripcion: 'Cartera y antigüedad de cobranza, compras, cuentas por pagar y rentabilidad.' },
+  GOBIERNO_TI: { titulo: 'Gobierno de TI', descripcion: 'Tablero COBIT 2019, actas, inversiones, respaldos y calidad de datos.' },
   PLANILLAS: { titulo: 'Gestión de planillas', descripcion: 'Administra la información laboral y salarial del personal del molino.' },
   SUBPRODUCTOS_DESPACHOS: {
     titulo: 'Subproductos y Despachos',

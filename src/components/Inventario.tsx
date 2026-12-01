@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useDialogos } from './planillaComponentes';
 import { AlertCircle, Boxes, CheckCircle2, ClipboardList, Plus, RefreshCw, Search, X } from 'lucide-react';
 import {
   listarInventario,
@@ -14,6 +15,8 @@ import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface InventarioProps {
   usuarioActual: PerfilUsuario;
+  /** Si es falso, el control de stock mínimo se muestra en su propia sección del submenú. */
+  mostrarControlStock?: boolean;
 }
 
 interface FormularioAjuste {
@@ -71,7 +74,8 @@ const estadoClase: Record<MovimientoInventario['estado'], string> = {
   RECHAZADO: 'bg-red-50 text-red-800',
 };
 
-export const Inventario: React.FC<InventarioProps> = ({ usuarioActual }) => {
+export const Inventario: React.FC<InventarioProps> = ({ usuarioActual, mostrarControlStock = true }) => {
+  const { dialogos, confirmar } = useDialogos();
   const [revisionStock, setRevisionStock] = useState(0);
   const [stock, setStock] = useState<StockInventario[]>([]);
   const [movimientos, setMovimientos] = useState<MovimientoInventario[]>([]);
@@ -192,7 +196,7 @@ export const Inventario: React.FC<InventarioProps> = ({ usuarioActual }) => {
       setError('La reducción supera los sacos aprobados para la presentación, lote y estiba seleccionados.');
       return;
     }
-    if (!window.confirm('¿Deseas registrar este ajuste de inventario? Esta acción quedará en el historial.')) return;
+    if (!(await confirmar({ titulo: 'Registrar ajuste de inventario', descripcion: 'El ajuste quedará en el historial de movimientos y no se puede borrar.', textoConfirmar: 'Registrar ajuste' }))) return;
     setGuardando(true);
     setError(null);
     try {
@@ -219,6 +223,7 @@ export const Inventario: React.FC<InventarioProps> = ({ usuarioActual }) => {
 
   return (
     <div className="space-y-6">
+      {dialogos}
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -237,7 +242,7 @@ export const Inventario: React.FC<InventarioProps> = ({ usuarioActual }) => {
       {mensaje && <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><CheckCircle2 className="h-5 w-5" />{mensaje}</div>}
       {error && !modal && <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"><AlertCircle className="mt-0.5 h-5 w-5 shrink-0" /><span>{error}<button type="button" onClick={() => void cargar()} className="ml-3 font-semibold underline">Reintentar</button></span></div>}
 
-      <ControlStock puedeGestionar={puedeAjustar} revision={revisionStock} />
+      {mostrarControlStock && <ControlStock puedeGestionar={puedeAjustar} revision={revisionStock} />}
 
       <section className="grid gap-4 sm:grid-cols-3">
         {[['Stock aprobado', `${totalKg.toLocaleString('es-PE')} kg`, 'bg-[#eaf3ec] text-[#197348]'], ['Sacos disponibles', totalSacos.toLocaleString('es-PE'), 'bg-amber-50 text-amber-800'], ['Pendiente de aprobación', `${pendienteKg.toLocaleString('es-PE')} kg`, 'bg-blue-50 text-blue-800']].map(([label, value, clase]) => <div key={label} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"><div className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl ${clase}`}><Boxes className="h-5 w-5" /></div><p className="text-xs font-semibold uppercase tracking-wide text-stone-500">{label}</p><p className="mt-1 text-2xl font-bold text-stone-900">{value}</p></div>)}

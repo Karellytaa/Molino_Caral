@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useDialogos } from './planillaComponentes';
 import { Catalogos } from './Catalogos';
 import { puedeGestionarCatalogo } from '../lib/catalogos';
 import { AlertCircle, Ban, CheckCircle2, ClipboardList, DollarSign, Download, Eye, FileText, Plus, RefreshCw, Search, X } from 'lucide-react';
@@ -102,6 +103,7 @@ function validar(formulario: FormularioPedido, stock?: StockComercial): string |
 }
 
 export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActual, onVerComprobantes }) => {
+  const { dialogos, confirmar } = useDialogos();
   const [gestionCatalogo, setGestionCatalogo] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoComercial[]>([]);
   const [clientes, setClientes] = useState<ClienteComercial[]>([]);
@@ -251,7 +253,7 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
       setError(errorTransicion);
       return;
     }
-    if (!window.confirm(`¿Deseas cambiar ${pedido.numero_pedido} a ${estadoEtiqueta[siguiente]}?`)) return;
+    if (!(await confirmar({ titulo: `Cambiar estado de ${pedido.numero_pedido}`, descripcion: `El pedido pasará a «${estadoEtiqueta[siguiente]}».`, textoConfirmar: 'Cambiar estado' }))) return;
     try {
       await actualizarEstadoPedido(pedido.id, siguiente);
       setMensaje('Estado del pedido actualizado correctamente.');
@@ -379,6 +381,7 @@ export const Comercializacion: React.FC<ComercializacionProps> = ({ usuarioActua
 
   return (
     <div className="space-y-6">
+      {dialogos}
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div><div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#eaf3ec] text-[#197348]"><ClipboardList className="h-5 w-5" /></div><h2 className="text-xl font-bold text-stone-900">Pedidos y ventas</h2><p className="mt-1 text-sm text-stone-600">Registra pedidos comerciales y consulta su avance hasta el despacho.</p></div>

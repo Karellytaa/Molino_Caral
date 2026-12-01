@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useDialogos } from './planillaComponentes';
 import { CalendarClock, Plus, RefreshCw, Search } from 'lucide-react';
 import { GestionActivosTI, obtenerGestionActivosTI } from '../lib/activosTI';
 import {
@@ -22,6 +23,7 @@ function formularioInicial(activo = '', fila?: Mantenimiento) {
 }
 
 export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId: string; activoInicial: string | null }) {
+  const { dialogos, confirmar } = useDialogos();
   const [gestion, setGestion] = useState<GestionActivosTI | null>(null);
   const [filas, setFilas] = useState<Mantenimiento[]>([]);
   const [filtro, setFiltro] = useState('');
@@ -142,7 +144,7 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
   }
 
   async function cancelar(fila: Mantenimiento) {
-    if (!window.confirm('¿Cancelar este mantenimiento?')) return;
+    if (!(await confirmar({ titulo: 'Cancelar mantenimiento', descripcion: 'El mantenimiento quedará cancelado y no se podrá reabrir.', textoConfirmar: 'Cancelar mantenimiento', peligro: true }))) return;
     setGuardando(true);
     setError('');
     try {
@@ -156,6 +158,7 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
 
   return (
     <div className="space-y-6">
+      {dialogos}
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">

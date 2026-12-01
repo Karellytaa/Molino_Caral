@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useDialogos } from './planillaComponentes';
 import { AlertCircle, CheckCircle2, ClipboardList, CreditCard, DollarSign, RefreshCw, Search } from 'lucide-react';
 import {
   CarteraCliente,
@@ -40,6 +41,7 @@ const estadoCartera: Record<CarteraCliente['estado_pago_calculado'], string> = {
 };
 
 export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActual }) => {
+  const { dialogos, confirmar, solicitar } = useDialogos();
   const [cartera, setCartera] = useState<CarteraCliente[]>([]);
   const [cuotas, setCuotas] = useState<CuotaFinanciera[]>([]);
   const [cobros, setCobros] = useState<CobroFinanciero[]>([]);
@@ -141,7 +143,7 @@ export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActua
       setError('Ingresa el número de recibo interno.');
       return;
     }
-    if (!window.confirm(`¿Registrar ${soles(valor)} para la cuota ${cuotaElegida.numero} del pedido ${cuotaElegida.numero_pedido}?`)) return;
+    if (!(await confirmar({ titulo: 'Registrar cobro', descripcion: `Se registrará ${soles(valor)} para la cuota ${cuotaElegida.numero} del pedido ${cuotaElegida.numero_pedido}.`, textoConfirmar: 'Registrar cobro' }))) return;
     setGuardando(true);
     setError(null);
     try {
@@ -160,9 +162,9 @@ export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActua
 
   const guardarCobroTicket = async (ticket: TicketPendienteCobro) => {
     if (!puedeCobrar || guardando) return;
-    const reciboTicket = window.prompt(`Recibo para el ticket ${ticket.numero_ticket}:`);
+    const datos = await solicitar({ titulo: `Cobrar ticket ${ticket.numero_ticket}`, descripcion: `Importe: ${soles(ticket.importe)}`, campos: [{ nombre: 'recibo', etiqueta: 'Número de recibo interno', requerido: true }], textoConfirmar: 'Registrar cobro' });
+    const reciboTicket = datos?.recibo;
     if (!reciboTicket?.trim()) return;
-    if (!window.confirm(`¿Registrar el cobro del ticket ${ticket.numero_ticket} por ${soles(ticket.importe)}?`)) return;
     setGuardando(true);
     setError(null);
     try {
@@ -178,6 +180,7 @@ export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActua
 
   return (
     <div className="space-y-6">
+      {dialogos}
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-start gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#eaf3ec] text-[#197348]"><DollarSign className="h-5 w-5" /></div><div><h2 className="text-xl font-bold text-stone-900">Gestión financiera y cobranza</h2><p className="mt-1 text-sm text-stone-600">Controla cuentas por cobrar, cuotas, vencimientos y cobros realizados.</p></div></div>
         <div className="mt-5 flex flex-col gap-3 lg:flex-row"><div className="relative max-w-lg flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" /><input value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Buscar cliente, documento o pedido..." className="min-h-11 w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-10 pr-3 text-sm text-stone-900 focus:border-amber-700 focus:bg-white focus:outline-none" /></div><select value={filtroCartera} onChange={(event) => setFiltroCartera(event.target.value as typeof filtroCartera)} className="min-h-11 rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="TODOS">Toda la cartera</option><option value="AL_DIA">Al día</option><option value="EN_ATRASO">En atraso</option></select></div>

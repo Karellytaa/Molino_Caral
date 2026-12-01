@@ -9,7 +9,7 @@ const inicial = { equipo_id: '', inicio: '', fin: '', causa: '' };
 const boton = 'min-h-10 rounded-xl border border-stone-300 px-4 text-sm font-semibold hover:bg-stone-50 disabled:opacity-50';
 const control = 'mt-1 block min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm';
 
-export function ParadasMaquina({ usuario, onVolver }: { usuario: PerfilUsuario; onVolver: () => void }) {
+export function ParadasMaquina({ usuario, onVolver }: { usuario: PerfilUsuario; onVolver?: () => void }) {
   const [datos, setDatos] = useState<Awaited<ReturnType<typeof listarParadasMaquina>> | null>(null);
   const [form, setForm] = useState(inicial);
   const [editando, setEditando] = useState(false);
@@ -58,7 +58,7 @@ export function ParadasMaquina({ usuario, onVolver }: { usuario: PerfilUsuario; 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold">Paradas de máquina</h2>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={boton} disabled={ocupado} onClick={onVolver}>Volver a Producción</button>
+          {onVolver && <button type="button" className={boton} disabled={ocupado} onClick={onVolver}>Volver a Producción</button>}
           <button type="button" className={boton} disabled={ocupado} onClick={() => void operar()}>Actualizar</button>
           {puedeRegistrar && !editando && <button type="button" className={boton} disabled={ocupado} onClick={() => setEditando(true)}>Registrar parada</button>}
         </div>
