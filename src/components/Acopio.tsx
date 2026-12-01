@@ -14,6 +14,16 @@ import { tienePermisoPorRoles } from '../utils/erpRules';
 import { TablePagination, useTablePagination } from './useTablePagination';
 import { ComprobantesProveedor } from './ComprobantesProveedor';
 import { ReporteComprobantesProveedor } from './ReporteComprobantesProveedor';
+import { OfflineSaveBanner } from './OfflineSaveBanner';
+import {
+  eliminarBorradorLocal,
+  eliminarEnvioPendiente,
+  esFalloDeConexion,
+  guardarBorradorLocal,
+  guardarEnvioPendiente,
+  leerBorradorLocal,
+  leerEnvioPendiente,
+} from '../lib/offlineDrafts';
 
 interface AcopioProps {
   usuarioActual: PerfilUsuario;
@@ -70,6 +80,7 @@ function validar(formulario: FormularioAcopio): string | null {
 }
 
 export const Acopio: React.FC<AcopioProps> = ({ usuarioActual, seccion = 'recepciones' }) => {
+  const claveBorrador = `acopio-recepcion:${usuarioActual.id}`;
   const [gestionCatalogo, setGestionCatalogo] = useState<'proveedores' | 'agricultores' | null>(null);
   const [lotes, setLotes] = useState<LoteCascara[]>([]);
   const [agricultores, setAgricultores] = useState<Awaited<ReturnType<typeof listarAcopio>>['catalogos']['agricultores']>([]);
@@ -81,7 +92,9 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual, seccion = 'recepc
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [modal, setModal] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  const [formulario, setFormulario] = useState<FormularioAcopio>(inicial);
+  const [formulario, setFormulario] = useState<FormularioAcopio>(() => leerBorradorLocal(claveBorrador, inicial));
+  const [pendiente, setPendiente] = useState(() => Boolean(leerEnvioPendiente(claveBorrador)));
+  const [reintentando, setReintentando] = useState(false);
   const [cotizacionLote, setCotizacionLote] = useState('');
   const [precioFanega, setPrecioFanega] = useState('');
   const [guardandoCotizacion, setGuardandoCotizacion] = useState(false);
@@ -135,6 +148,10 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual, seccion = 'recepc
     void cargar();
   }, []);
 
+  useEffect(() => {
+    if (modal) guardarBorradorLocal(claveBorrador, 'Recepción de cáscara', formulario);
+  }, [claveBorrador, formulario, modal]);
+
   const filtrados = useMemo(() => {
     const consulta = busqueda.trim().toLowerCase();
     if (!consulta) return lotes;
@@ -149,7 +166,11 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual, seccion = 'recepc
 
   const guardar = async (event: React.FormEvent) => {
     event.preventDefault();
-    const errorValidacion = validar(formulario);
+    await ejecutarGuardado();
+  };
+
+  const ejecutarGuardado = async (datos = formulario) => {
+    const errorValidacion = validar(datos);
     if (errorValidacion) {
       setError(errorValidacion);
       return;
@@ -159,23 +180,32 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual, seccion = 'recepc
     try {
       await registrarLoteCascara(
         {
-          ...formulario,
-          sacos: Number(formulario.sacos),
-          kg: Number(formulario.kg),
-          humedad_pct: Number(formulario.humedad_pct),
-          rend_integral_pct: Number(formulario.rend_integral_pct),
-          rend_blanco_pct: Number(formulario.rend_blanco_pct),
+          ...datos,
+          sacos: Number(datos.sacos),
+          kg: Number(datos.kg),
+          humedad_pct: Number(datos.humedad_pct),
+          rend_integral_pct: Number(datos.rend_integral_pct),
+          rend_blanco_pct: Number(datos.rend_blanco_pct),
         },
         usuarioActual
       );
       setModal(false);
       setFormulario(inicial);
+      eliminarBorradorLocal(claveBorrador);
+      eliminarEnvioPendiente(claveBorrador);
+      setPendiente(false);
       setMensaje('Recepción registrada correctamente.');
       await cargar();
     } catch (err) {
+      if (esFalloDeConexion(err)) {
+        guardarBorradorLocal(claveBorrador, 'Recepción de cáscara', datos);
+        guardarEnvioPendiente(claveBorrador, 'Recepción de cáscara', datos);
+        setPendiente(true);
+      }
       setError(err instanceof Error ? err.message : 'No se pudo registrar la recepción.');
     } finally {
       setGuardando(false);
+      setReintentando(false);
     }
   };
 
@@ -193,8 +223,31 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual, seccion = 'recepc
 
   if (seccion === 'comprobantes') return <ReporteComprobantesProveedor agricultores={agricultores} usuarioActual={usuarioActual} />;
 
+  const reintentarGuardado = async () => {
+    const pendienteGuardado = leerEnvioPendiente<FormularioAcopio>(claveBorrador);
+    if (!pendienteGuardado) return;
+    setFormulario(pendienteGuardado.datos);
+    setReintentando(true);
+    setGuardando(true);
+    setError(null);
+    await ejecutarGuardado(pendienteGuardado.datos);
+  };
+
+  const descartarBorrador = () => {
+    eliminarBorradorLocal(claveBorrador);
+    eliminarEnvioPendiente(claveBorrador);
+    setPendiente(false);
+    setFormulario(inicial);
+  };
+
   return (
     <div className="space-y-6">
+      <OfflineSaveBanner
+        visible={pendiente}
+        reintentando={reintentando}
+        onRetry={() => void reintentarGuardado()}
+        onDiscard={descartarBorrador}
+      />
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -327,6 +380,12 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual, seccion = 'recepc
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4">
           <form onSubmit={guardar} className="max-h-[92vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
             <div className="flex items-center justify-between border-b border-stone-200 pb-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Nueva recepción</p><h2 className="text-lg font-bold text-stone-900">Registrar lote de arroz cáscara</h2></div><button type="button" onClick={() => setModal(false)} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"><X className="h-5 w-5" /></button></div>
+            <OfflineSaveBanner
+              visible={pendiente}
+              reintentando={reintentando}
+              onRetry={() => void reintentarGuardado()}
+              onDiscard={descartarBorrador}
+            />
             {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-stone-700">Código del lote<input required value={formulario.codigo_lote} onChange={(e) => setFormulario({ ...formulario, codigo_lote: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label>

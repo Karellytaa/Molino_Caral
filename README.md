@@ -46,7 +46,15 @@ En la pantalla **IF-01 Ingreso**, puedes iniciar sesión con tu cuenta de Supaba
 ---
 
 ## 3. Resiliencia ante cortes de internet (Regla 17)
-El sistema no tiene modo offline complejo, pero **conserva automáticamente en borrador local lo escrito en el formulario** y muestra un botón de **Reintentar guardado** si falla la conexión al momento de enviar, evitando que el operario o gerente pierda los datos digitados.
+El ERP conserva automáticamente los datos de estos formularios operativos en almacenamiento local mientras están abiertos:
+
+- Recepción de arroz cáscara.
+- Registro de lotes de producción.
+- Programación de mantenimientos.
+
+Si el envío falla por pérdida de conexión, se mantiene un borrador local y una cola de reintento. La pantalla muestra **Reintentar guardado** para reenviar los mismos datos y **Descartar** para eliminar el borrador. Tras un guardado exitoso, el borrador y el envío pendiente se eliminan.
+
+Esta protección no convierte al ERP en una aplicación offline completa: el sistema todavía requiere conexión y una sesión cargada para consultar catálogos, validar permisos y guardar transacciones en Supabase.
 
 ---
 
