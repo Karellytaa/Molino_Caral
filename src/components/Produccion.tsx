@@ -14,6 +14,16 @@ import {
 import { PerfilUsuario } from '../types/erp';
 import { fechaCalendarioPeru, tienePermisoPorRoles } from '../utils/erpRules';
 import { TablePagination, useTablePagination } from './useTablePagination';
+import { OfflineSaveBanner } from './OfflineSaveBanner';
+import {
+  eliminarBorradorLocal,
+  eliminarEnvioPendiente,
+  esFalloDeConexion,
+  guardarBorradorLocal,
+  guardarEnvioPendiente,
+  leerBorradorLocal,
+  leerEnvioPendiente,
+} from '../lib/offlineDrafts';
 
 interface ProduccionProps {
   usuarioActual: PerfilUsuario;
@@ -142,6 +152,7 @@ function DetalleSalidas({ lote, onCerrar }: { lote: LoteProduccion; onCerrar: ()
 }
 
 export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
+  const claveBorrador = `produccion-lote:${usuarioActual.id}`;
   const { dialogos, confirmar } = useDialogos();
   const [loteDetalle, setLoteDetalle] = useState<LoteProduccion | null>(null);
   const [lotes, setLotes] = useState<LoteProduccion[]>([]);
@@ -151,7 +162,9 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
   const [estibas, setEstibas] = useState<Awaited<ReturnType<typeof listarProduccion>>['estibas']>([]);
   const [busqueda, setBusqueda] = useState('');
   const [modal, setModal] = useState(false);
-  const [formulario, setFormulario] = useState<FormularioProduccion>(formularioInicial);
+  const [formulario, setFormulario] = useState<FormularioProduccion>(() => leerBorradorLocal(claveBorrador, formularioInicial()));
+  const [pendiente, setPendiente] = useState(() => Boolean(leerEnvioPendiente(claveBorrador)));
+  const [reintentando, setReintentando] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -180,6 +193,10 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
     void cargar();
   }, []);
 
+  useEffect(() => {
+    if (modal) guardarBorradorLocal(claveBorrador, 'Lote de producción', formulario);
+  }, [claveBorrador, formulario, modal]);
+
   const lotesFiltrados = useMemo(() => {
     const query = busqueda.trim().toLowerCase();
     if (!query) return lotes;
@@ -198,9 +215,13 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
 
   const guardar = async (event: React.FormEvent) => {
     event.preventDefault();
+    await ejecutarGuardado(formulario);
+  };
+
+  const ejecutarGuardado = async (datos: FormularioProduccion) => {
     if (guardando || !puedeRegistrar) return;
-    const materia = materiasPrimas.find((item) => item.id === formulario.materia_prima_id);
-    const errorValidacion = validar(formulario, materia);
+    const materia = materiasPrimas.find((item) => item.id === datos.materia_prima_id);
+    const errorValidacion = validar(datos, materia);
     if (errorValidacion) {
       setError(errorValidacion);
       return;
@@ -210,16 +231,16 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
     try {
       await registrarLoteProduccion(
         {
-          codigo_lote: formulario.codigo_lote,
-          fecha: formulario.fecha,
-          turno: formulario.turno,
-          horas_operacion: Number(formulario.horas_operacion),
-          merma_kg: Number(formulario.merma_kg),
-          motivo_ajuste_merma: formulario.motivo_ajuste_merma.trim() || null,
+          codigo_lote: datos.codigo_lote,
+          fecha: datos.fecha,
+          turno: datos.turno,
+          horas_operacion: Number(datos.horas_operacion),
+          merma_kg: Number(datos.merma_kg),
+          motivo_ajuste_merma: datos.motivo_ajuste_merma.trim() || null,
           variedad_id: materia!.variedad_id,
           materia_prima_id: materia!.id,
-          kg_consumidos: Number(formulario.kg_consumidos),
-          salidas: formulario.salidas.map((salida) => ({
+          kg_consumidos: Number(datos.kg_consumidos),
+          salidas: datos.salidas.map((salida) => ({
             producto_id: salida.producto_id,
             presentacion_id: salida.presentacion_id || null,
             estiba_id: salida.estiba_id,
@@ -231,12 +252,21 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
       );
       setModal(false);
       setFormulario(formularioInicial());
+      eliminarBorradorLocal(claveBorrador);
+      eliminarEnvioPendiente(claveBorrador);
+      setPendiente(false);
       setMensaje('Lote de producción registrado en estado pendiente.');
       await cargar();
     } catch (err) {
+      if (esFalloDeConexion(err)) {
+        guardarBorradorLocal(claveBorrador, 'Lote de producción', datos);
+        guardarEnvioPendiente(claveBorrador, 'Lote de producción', datos);
+        setPendiente(true);
+      }
       setError(err instanceof Error ? err.message : 'No se pudo registrar el lote.');
     } finally {
       setGuardando(false);
+      setReintentando(false);
     }
   };
 
@@ -253,9 +283,32 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
     }
   };
 
+  const reintentarGuardado = async () => {
+    const pendienteGuardado = leerEnvioPendiente<FormularioProduccion>(claveBorrador);
+    if (!pendienteGuardado) return;
+    setFormulario(pendienteGuardado.datos);
+    setReintentando(true);
+    setGuardando(true);
+    setError(null);
+    await ejecutarGuardado(pendienteGuardado.datos);
+  };
+
+  const descartarBorrador = () => {
+    eliminarBorradorLocal(claveBorrador);
+    eliminarEnvioPendiente(claveBorrador);
+    setPendiente(false);
+    setFormulario(formularioInicial());
+  };
+
   return (
     <div className="space-y-6">
       {dialogos}
+      <OfflineSaveBanner
+        visible={pendiente}
+        reintentando={reintentando}
+        onRetry={() => void reintentarGuardado()}
+        onDiscard={descartarBorrador}
+      />
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -279,7 +332,14 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
       </section>
 
       {loteDetalle && <DetalleSalidas key={loteDetalle.id} lote={loteDetalle} onCerrar={() => setLoteDetalle(null)} />}
-      {modal && <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"><form onSubmit={guardar} className="max-h-[94vh] w-full max-w-3xl space-y-5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"><div className="flex items-center justify-between border-b border-stone-200 pb-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Nueva producción</p><h2 className="text-lg font-bold text-stone-900">Registrar lote de producción</h2></div><button type="button" onClick={() => setModal(false)} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"><X className="h-5 w-5" /></button></div>{error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}<div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-stone-700">Código del lote<input required value={formulario.codigo_lote} onChange={(e) => actualizar({ codigo_lote: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Fecha<input required type="date" value={formulario.fecha} onChange={(e) => actualizar({ fecha: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Turno<select value={formulario.turno} onChange={(e) => actualizar({ turno: e.target.value as FormularioProduccion['turno'] })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="MANANA">Mañana</option><option value="TARDE">Tarde</option><option value="NOCHE">Noche</option></select></label><label className="text-xs font-semibold text-stone-700">Horas de operación<input required type="number" min="0.01" step="0.01" value={formulario.horas_operacion} onChange={(e) => actualizar({ horas_operacion: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700 sm:col-span-2">Lote de cáscara disponible<select required value={formulario.materia_prima_id} onChange={(e) => actualizar({ materia_prima_id: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona un lote</option>{materiasPrimas.map((item) => <option key={item.id} value={item.id}>{item.codigo_lote} · {item.variedad_nombre} · {item.kg_disponibles.toLocaleString('es-PE')} kg disponibles</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Kg de cáscara procesados<input required type="number" min="0.01" step="0.01" value={formulario.kg_consumidos} onChange={(e) => actualizar({ kg_consumidos: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Merma (kg)<input required type="number" min="0" step="0.01" value={formulario.merma_kg} onChange={(e) => actualizar({ merma_kg: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700 sm:col-span-2">Motivo de merma, si corresponde<input value={formulario.motivo_ajuste_merma} onChange={(e) => actualizar({ motivo_ajuste_merma: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label></div>      
+      {modal && <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"><form onSubmit={guardar} className="max-h-[94vh] w-full max-w-3xl space-y-5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"><div className="flex items-center justify-between border-b border-stone-200 pb-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Nueva producción</p><h2 className="text-lg font-bold text-stone-900">Registrar lote de producción</h2></div><button type="button" onClick={() => setModal(false)} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"><X className="h-5 w-5" /></button></div>
+        <OfflineSaveBanner
+          visible={pendiente}
+          reintentando={reintentando}
+          onRetry={() => void reintentarGuardado()}
+          onDiscard={descartarBorrador}
+        />
+        {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}<div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-stone-700">Código del lote<input required value={formulario.codigo_lote} onChange={(e) => actualizar({ codigo_lote: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Fecha<input required type="date" value={formulario.fecha} onChange={(e) => actualizar({ fecha: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Turno<select value={formulario.turno} onChange={(e) => actualizar({ turno: e.target.value as FormularioProduccion['turno'] })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="MANANA">Mañana</option><option value="TARDE">Tarde</option><option value="NOCHE">Noche</option></select></label><label className="text-xs font-semibold text-stone-700">Horas de operación<input required type="number" min="0.01" step="0.01" value={formulario.horas_operacion} onChange={(e) => actualizar({ horas_operacion: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700 sm:col-span-2">Lote de cáscara disponible<select required value={formulario.materia_prima_id} onChange={(e) => actualizar({ materia_prima_id: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona un lote</option>{materiasPrimas.map((item) => <option key={item.id} value={item.id}>{item.codigo_lote} · {item.variedad_nombre} · {item.kg_disponibles.toLocaleString('es-PE')} kg disponibles</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Kg de cáscara procesados<input required type="number" min="0.01" step="0.01" value={formulario.kg_consumidos} onChange={(e) => actualizar({ kg_consumidos: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Merma (kg)<input required type="number" min="0" step="0.01" value={formulario.merma_kg} onChange={(e) => actualizar({ merma_kg: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700 sm:col-span-2">Motivo de merma, si corresponde<input value={formulario.motivo_ajuste_merma} onChange={(e) => actualizar({ motivo_ajuste_merma: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label></div>
         <fieldset disabled={guardando} className="space-y-3 border-t border-stone-200 pt-4">
           <legend className="sr-only">Salidas de producción</legend>
           <div className="flex flex-wrap items-center justify-between gap-2">

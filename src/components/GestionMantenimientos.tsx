@@ -8,6 +8,16 @@ import {
 } from '../lib/mantenimientos';
 import { formatearFechaPeru } from '../utils/erpRules';
 import { TablePagination, useTablePagination } from './useTablePagination';
+import { OfflineSaveBanner } from './OfflineSaveBanner';
+import {
+  eliminarBorradorLocal,
+  eliminarEnvioPendiente,
+  esFalloDeConexion,
+  guardarBorradorLocal,
+  guardarEnvioPendiente,
+  leerBorradorLocal,
+  leerEnvioPendiente,
+} from '../lib/offlineDrafts';
 
 const boton = 'inline-flex min-h-10 items-center gap-2 rounded-xl border border-stone-300 px-3 text-sm font-semibold hover:bg-stone-50 disabled:opacity-50';
 const primario = 'inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50';
@@ -23,12 +33,17 @@ function formularioInicial(activo = '', fila?: Mantenimiento) {
 }
 
 export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId: string; activoInicial: string | null }) {
+  const claveBorrador = `mantenimiento:${usuarioId}`;
   const { dialogos, confirmar } = useDialogos();
   const [gestion, setGestion] = useState<GestionActivosTI | null>(null);
   const [filas, setFilas] = useState<Mantenimiento[]>([]);
   const [filtro, setFiltro] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [form, setForm] = useState<ReturnType<typeof formularioInicial> | null>(null);
+  const [form, setForm] = useState<ReturnType<typeof formularioInicial> | null>(() =>
+    leerBorradorLocal<ReturnType<typeof formularioInicial> | null>(claveBorrador, null)
+  );
+  const [pendiente, setPendiente] = useState(() => Boolean(leerEnvioPendiente(claveBorrador)));
+  const [reintentando, setReintentando] = useState(false);
   const [tecnicos, setTecnicos] = useState<TecnicoDisponible[]>([]);
   const [cargandoTecnicos, setCargandoTecnicos] = useState(false);
   const [cargando, setCargando] = useState(true);
@@ -67,6 +82,10 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
   }
 
   useEffect(() => { void cargar(); }, [usuarioId, activoInicial]);
+
+  useEffect(() => {
+    if (form) guardarBorradorLocal(claveBorrador, 'Programación de mantenimiento', form);
+  }, [claveBorrador, form]);
 
   useEffect(() => {
     if (cargando || guardando || error) return;
@@ -129,18 +148,33 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
 
   async function guardar(evento: React.FormEvent) {
     evento.preventDefault();
-    if (!form || guardando || cargandoTecnicos || !tecnicos.some((t) => t.id === form.tecnico && t.disponible)) return;
+    await ejecutarGuardado(form);
+  }
+
+  async function ejecutarGuardado(datos: ReturnType<typeof formularioInicial> | null) {
+    if (!datos || guardando || cargandoTecnicos || !tecnicos.some((t) => t.id === datos.tecnico && t.disponible)) return;
     setGuardando(true);
     setErrorForm('');
     try {
-      const { fila, ...datos } = form;
-      await programarMantenimiento({ ...datos, id: fila });
+      const { fila, ...campos } = datos;
+      await programarMantenimiento({ ...campos, id: fila });
       setForm(null);
+      eliminarBorradorLocal(claveBorrador);
+      eliminarEnvioPendiente(claveBorrador);
+      setPendiente(false);
       setMensaje('Mantenimiento programado y asignado.');
       await cargar();
     } catch (err) {
+      if (esFalloDeConexion(err)) {
+        guardarBorradorLocal(claveBorrador, 'Programación de mantenimiento', datos);
+        guardarEnvioPendiente(claveBorrador, 'Programación de mantenimiento', datos);
+        setPendiente(true);
+      }
       setErrorForm(err instanceof Error ? err.message : 'No se pudo programar el mantenimiento.');
-    } finally { setGuardando(false); }
+    } finally {
+      setGuardando(false);
+      setReintentando(false);
+    }
   }
 
   async function cancelar(fila: Mantenimiento) {
@@ -156,9 +190,32 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
     } finally { setGuardando(false); }
   }
 
+  const reintentarGuardado = async () => {
+    const pendienteGuardado = leerEnvioPendiente<ReturnType<typeof formularioInicial>>(claveBorrador);
+    if (!pendienteGuardado) return;
+    setForm(pendienteGuardado.datos);
+    setReintentando(true);
+    setGuardando(true);
+    setErrorForm('');
+    await ejecutarGuardado(pendienteGuardado.datos);
+  };
+
+  const descartarBorrador = () => {
+    eliminarBorradorLocal(claveBorrador);
+    eliminarEnvioPendiente(claveBorrador);
+    setPendiente(false);
+    setForm(null);
+  };
+
   return (
     <div className="space-y-6">
       {dialogos}
+      <OfflineSaveBanner
+        visible={pendiente}
+        reintentando={reintentando}
+        onRetry={() => void reintentarGuardado()}
+        onDiscard={descartarBorrador}
+      />
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
@@ -288,6 +345,12 @@ export function GestionMantenimientos({ usuarioId, activoInicial }: { usuarioId:
         className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
         <form onSubmit={guardar} className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl bg-white p-5">
           <h3 id="titulo-programacion" className="text-lg font-bold">Programar mantenimiento</h3>
+          <OfflineSaveBanner
+            visible={pendiente}
+            reintentando={reintentando}
+            onRetry={() => void reintentarGuardado()}
+            onDiscard={descartarBorrador}
+          />
           {errorForm && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorForm}</p>}
           <fieldset disabled={guardando} className="space-y-3">
             <label className="block text-sm font-semibold">Activo
