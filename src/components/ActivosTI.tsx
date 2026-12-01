@@ -21,10 +21,12 @@ import {
   registrarActivoTI,
 } from '../lib/activosTI';
 import { EmpresaIncidentApp, PerfilUsuario, SucursalIncidentApp } from '../types/erp';
+import { VerificacionEquipos } from './VerificacionEquipos';
 import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface ActivosTIProps {
   usuarioActual: PerfilUsuario;
+  onProgramarMantenimiento: (activoId: string) => void;
 }
 
 interface FormularioActivo {
@@ -32,7 +34,6 @@ interface FormularioActivo {
   sucursal_id: string;
   nombre: string;
   tipo: string;
-  codigo_qr: string;
   marca: string;
   modelo: string;
   numero_serie: string;
@@ -46,7 +47,6 @@ const formularioVacio: FormularioActivo = {
   sucursal_id: '',
   nombre: '',
   tipo: '',
-  codigo_qr: '',
   marca: '',
   modelo: '',
   numero_serie: '',
@@ -67,7 +67,6 @@ const claseEstado: Record<EstadoActivoTI, string> = {
   Retirado: 'bg-red-50 text-red-800',
 };
 
-const patronCodigoQR = /^[A-Z0-9][A-Z0-9_-]{2,99}$/;
 
 function prefijoTipo(tipo: string): string {
   const letras = tipo
@@ -108,7 +107,7 @@ function nombreSucursal(id: string, sucursales: SucursalIncidentApp[]): string {
   return sucursales.find((sucursal) => sucursal.id === id)?.nombre || 'Sede no disponible';
 }
 
-export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
+export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual, onProgramarMantenimiento }) => {
   const [gestion, setGestion] = useState<GestionActivosTI | null>(null);
   const [activos, setActivos] = useState<ActivoTI[]>([]);
   const [busqueda, setBusqueda] = useState('');
@@ -122,6 +121,7 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
   const [activoActualizando, setActivoActualizando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const [verEquipos, setVerEquipos] = useState(false);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [formulario, setFormulario] = useState<FormularioActivo>(formularioVacio);
 
@@ -227,17 +227,12 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
 
     const nombre = formulario.nombre.trim();
     const tipo = formulario.tipo.trim();
-    const codigoManual = formulario.codigo_qr.trim().toUpperCase();
     if (!nombre || nombre.length > 150) {
       setError('El nombre es obligatorio y debe tener como máximo 150 caracteres.');
       return;
     }
     if (!tipo || tipo.length > 100) {
       setError('El tipo es obligatorio y debe tener como máximo 100 caracteres.');
-      return;
-    }
-    if (codigoManual && !patronCodigoQR.test(codigoManual)) {
-      setError('El código QR debe tener entre 3 y 100 caracteres: letras, números, guion o guion bajo.');
       return;
     }
     const sucursal = gestion.sucursales.find(
@@ -256,12 +251,12 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
       return;
     }
 
-    const codigoQR = codigoManual || generarCodigoQR(sucursal.id, tipo, activos);
+    const codigoQR = generarCodigoQR(sucursal.id, tipo, activos);
     setGuardando(true);
     setError(null);
     setMensaje(null);
     try {
-      await registrarActivoTI({
+      const nuevo = await registrarActivoTI({
         empresa_id: formulario.empresa_id,
         sucursal_id: sucursal.id,
         codigo_qr: codigoQR,
@@ -274,8 +269,9 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
         creado_por: usuarioActual.id,
       });
       setModalAbierto(false);
-      setMensaje(`Activo registrado con el código QR ${codigoQR}.`);
-      await cargar();
+      setMensaje('Activo registrado correctamente.');
+      if (nuevo.estado === 'En reparación') onProgramarMantenimiento(nuevo.id);
+      else await cargar();
     } catch (guardadoError) {
       await cargar();
       setError(guardadoError instanceof Error ? guardadoError.message : 'No se pudo registrar el activo.');
@@ -296,6 +292,7 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
         actuales.map((item) => (item.id === activo.id ? { ...item, estado } : item))
       );
       setMensaje(`Estado de ${activo.codigo_qr} actualizado.`);
+      if (estado === 'En reparación') onProgramarMantenimiento(activo.id);
     } catch (cambioError) {
       setError(cambioError instanceof Error ? cambioError.message : 'No se pudo cambiar el estado.');
     } finally {
@@ -346,7 +343,7 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
               <HardDrive className="h-5 w-5" />
             </span>
             <div>
-              <h2 className="text-xl font-bold text-stone-900">Activos TI</h2>
+              <h2 className="text-xl font-bold text-stone-900">Registro de activos</h2>
               <p className="mt-1 text-sm text-stone-600">
                 Registra equipos, consulta sus códigos QR y prepara etiquetas para imprimir.
               </p>
@@ -362,6 +359,11 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
               <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
               Actualizar
             </button>
+            {puedeCrear && <button type="button" disabled={cargando} aria-expanded={verEquipos}
+              onClick={() => setVerEquipos((actual) => !actual)}
+              className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold">
+              {verEquipos ? 'Cerrar verificación' : 'Verificar equipos de planta'}
+            </button>}
             {puedeCrear && (
               <button
                 type="button"
@@ -392,6 +394,17 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
           ))}
         </div>
       </section>
+
+      {verEquipos && gestion && puedeCrear && <VerificacionEquipos
+        activos={activos}
+        sucursales={gestion.sucursales.filter((sede) => puedeAdministrarSucursal(gestion.acceso, sede.id))}
+        onRegistrar={(equipo, sede) => {
+          setError(null);
+          setMensaje(null);
+          setFormulario({ ...formularioVacio, empresa_id: sede.empresa_id, sucursal_id: sede.id, nombre: equipo.nombre, tipo: 'Maquinaria' });
+          setModalAbierto(true);
+        }}
+      />}
 
       {mensaje && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
@@ -609,7 +622,7 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
           <form onSubmit={guardarActivo} className="max-h-[94vh] w-full max-w-3xl space-y-5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
             <div className="flex items-center justify-between border-b border-stone-200 pb-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Activos TI</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Registro de activos</p>
                 <h2 id="modal-activo-ti-titulo" className="text-lg font-bold text-stone-900">Registrar activo</h2>
               </div>
               <button type="button" onClick={() => setModalAbierto(false)} aria-label="Cerrar formulario" className="rounded-lg p-2 text-stone-600 hover:bg-stone-100">
@@ -657,7 +670,7 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
               </label>
               <label className="text-xs font-semibold text-stone-700">
                 Tipo
-                <input required maxLength={100} value={formulario.tipo} onChange={(evento) => actualizarFormulario({ tipo: evento.target.value })} placeholder="Ej. Laptop, impresora, router" className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" />
+                <input required maxLength={100} value={formulario.tipo} onChange={(evento) => actualizarFormulario({ tipo: evento.target.value })} placeholder="Ej. Maquinaria, equipo TI, herramienta" className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" />
               </label>
               <label className="text-xs font-semibold text-stone-700">
                 Marca (opcional)
@@ -672,19 +685,12 @@ export const ActivosTI: React.FC<ActivosTIProps> = ({ usuarioActual }) => {
                 <input maxLength={150} value={formulario.numero_serie} onChange={(evento) => actualizarFormulario({ numero_serie: evento.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" />
               </label>
               <label className="text-xs font-semibold text-stone-700">
-                Código QR (opcional)
-                <input maxLength={100} value={formulario.codigo_qr} onChange={(evento) => actualizarFormulario({ codigo_qr: evento.target.value })} placeholder="Vacío = generar automáticamente" className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 font-mono text-sm text-stone-900" />
-              </label>
-              <label className="text-xs font-semibold text-stone-700 sm:col-span-2">
                 Estado inicial
                 <select value={formulario.estado} onChange={(evento) => actualizarFormulario({ estado: evento.target.value as EstadoActivoTI })} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900">
                   {estadosActivo.map((estado) => <option key={estado} value={estado}>{etiquetaEstado[estado]}</option>)}
                 </select>
               </label>
             </div>
-            <p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
-              El QR contiene únicamente el código del activo. Se genera una etiqueta imprimible después del registro.
-            </p>
             <div className="flex justify-end gap-2 border-t border-stone-200 pt-4">
               <button type="button" onClick={() => setModalAbierto(false)} className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700">
                 Cancelar

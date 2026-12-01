@@ -17,13 +17,14 @@ Sistema web **mobile-first** diseñado para reemplazar cuadernos y hojas de Exce
    VITE_SUPABASE_ANON_KEY="tu-anon-key-publica"
    ```
    *(Nunca guardes claves reales ni la `service_role` key en el código).*
-4. Abre el **SQL Editor** de Supabase y pega en orden los 6 bloques numerados ubicados en `/supabase/migrations/` (también disponibles para copiar con 1 clic dentro de la aplicación en la pestaña **Migraciones SQL y Guía**):
+4. Abre el **SQL Editor** de Supabase y ejecuta, en orden numérico, todos los archivos de `/supabase/migrations/` (01–39 en esta versión). No basta con aplicar solo las primeras seis migraciones; las funciones y permisos de los flujos operativos se agregan en migraciones posteriores. Las primeras seis también están disponibles para copiar desde la pestaña **Migraciones SQL y Guía** de la aplicación:
    - `01_identidad_y_catalogos.sql` — Roles, perfiles, usuario_roles, clientes, agricultores, variedades, productos, presentaciones, equipos y estibas.
    - `02_acopio_produccion_inventario.sql` — Lotes de cáscara (73 kg/saco, 146 kg/fanega), `cotizaciones_compra` separada, lotes de producción (1 sola variedad), salidas, movimientos de inventario, añejamiento y paradas.
    - `03_comercial_finanzas_garita.sql` — Pedidos, calibración, cuotas, cobros con recibo interno, tickets de subproducto al contado, avisos y tabla `bitacora`.
    - `04_vistas_y_funciones_rpc.sql` — Vistas (`stock_por_producto_lote_estiba`, `cartera_clientes`, `rendimiento_por_lote`) y funciones transaccionales (`rpc_actualizar_usuario_y_roles`, `rpc_aprobar_lote_produccion`, `rpc_registrar_cobro_cuota`, `rpc_ajustar_inventario`, `rpc_validar_salida_ticket`).
    - `05_bitacora_triggers_y_rls.sql` — Trigger automático de bitácora inmutable y políticas RLS por rol (incluyendo RLS exclusiva en `cotizaciones_compra` y `bitacora` para `gerente_general`).
    - `06_datos_semilla.sql` — Roles, variedades de Lambayeque (Tinjones, NIR, Ferón, Puntilla), presentaciones (50, 49, 25, 10 y 5 kg), subproductos y los 9 equipos del molino.
+   - Para **Subproductos y Despachos**, aplica también `09_integracion_produccion_tickets.sql`, `10_bloqueos_integridad_tickets.sql` y `11_cierre_concurrencia_cobros_stock.sql`; las migraciones posteriores actualizan vistas y permisos por rol. En particular, `37_erp_consulta_despachos_operaciones.sql` habilita las consultas de Operaciones y `39_erp_trazabilidad_produccion_inventario.sql` incorpora los permisos de lectura de salidas aprobadas.
 
 ---
 
@@ -76,6 +77,12 @@ Para habilitar el rol `gerente_acopio`, aplica `supabase/migrations/32_erp_geren
 3. Se puede revisar la vista previa y descargar el PDF. El título es **Comprobante interno de venta**; no es una boleta oficial.
 4. Solo puede haber un `COMPROBANTE_INTERNO` emitido por pedido. Para volver a emitirlo, se debe anular el documento anterior indicando el motivo. El historial conserva el original como `ANULADO` y registra el documento de anulación; después se puede emitir otro comprobante interno.
 
+### Historial y reimpresión de comprobantes de venta
+
+Abre **Comprobantes de venta** desde el menú lateral o desde **Comercialización**. Puedes consultar los originales emitidos y anulados, buscar por folio, pedido, cliente o documento y filtrar por fecha de emisión y estado. **Reimprimir** abre el PDF del comprobante guardado con el mismo folio. Si el navegador bloquea la pestaña, usa **Descargar PDF**.
+
+El historial usa los registros de la migración 30.
+
 ### Flujo de boletas y otros documentos recibidos en compras
 
 En compras **no se genera una boleta propia del molino**. En **Acopio**, dentro de la ficha del lote, abre **Comprobantes de proveedor** y registra el documento que entregó el proveedor:
@@ -98,3 +105,79 @@ Usa cuentas de prueba propias de Supabase Auth con sus perfiles y roles asignado
 - **PDF:** confirma que los PDF muestran el logo, RUC `20600470583`, el nombre `Molino Caral S.A.C.` y la leyenda de documento interno. Revisa que el importe no tenga IGV añadido o desglosado.
 
 La migración incluye ejemplos SQL con `SET LOCAL ROLE authenticated`, `request.jwt.claim.sub` y `ROLLBACK`. Para verificar el ciclo completo (subida a Storage, vista previa, anulación y reemisión), realiza además las pruebas desde la interfaz.
+
+## Registro y gestión de maestros, paradas y cuotas
+
+Aplica en orden `supabase/migrations/33_erp_gestion_catalogos.sql` y
+`supabase/migrations/34_erp_paradas_y_cuotas.sql` sobre una base con las
+migraciones 01 a 32. Luego despliega el frontend.
+
+- En **Catálogos**, Gerencia General y Operaciones pueden gestionar variedades, productos, presentaciones, equipos y estibas. Comercial y Gerencia General pueden gestionar clientes. **Acopio → Gestionar agricultores** usa los permisos de la migración 32.
+- En **Producción → Gestionar paradas**, Operarios y Operaciones registran una parada por equipo. Operaciones puede aprobar o rechazar las paradas pendientes.
+- En **Comercialización**, usa **Programar cuotas** en un pedido vigente sin cuotas. El total se reparte en vencimientos mensuales desde la fecha indicada y se respeta el máximo de cuotas del cliente. Los importes se registran al céntimo y quedan disponibles en **Finanzas y Cobranza**.
+
+## Proveedores y alertas de stock mínimo
+
+Aplica `supabase/migrations/35_erp_proveedores_y_stock_minimo.sql` después de la migración 34.
+
+- **Catálogos → Proveedores** permite registrar y editar los contactos de abastecimiento. Gerencia de Acopio también puede abrir este maestro desde **Acopio**.
+- **Catálogos → Insumos** permite registrar envases y otros suministros con su unidad de medida. En **Inventario → Todas las existencias** se registran las entradas y salidas de quienes usan ese catálogo.
+- En **Inventario → Todas las existencias → Configurar mínimo** se define un mínimo y, opcionalmente, un proveedor preferido por artículo. Los productos se pueden medir en kg o sacos, la cáscara por variedad en kg y los insumos en su propia unidad. Un mínimo vacío desactiva su alerta.
+- El contador de **Inventario** y la lista **Alertas activas** identifican las existencias que están en el mínimo o por debajo, incluidos los artículos agotados. La existencia de productos procede de movimientos aprobados y la de cáscara de los saldos de Acopio.
+
+## Registro de activos y gestión de mantenimientos
+
+Aplica `supabase/migrations/36_incidentapp_mantenimientos.sql` después de la migración 35.
+
+- **Activos → Registro de activos** reúne maquinaria, equipos TI y otros activos. Al cambiar su estado a **Mantenimiento** se abre la programación del trabajo. Si se cierra el formulario, queda disponible en la agenda para continuar la asignación.
+- **Activos → Gestión de mantenimientos** permite programar o reprogramar, seleccionar un técnico de la sucursal, registrar el SLA en minutos y consultar duración prevista y real. Se sugieren técnicos disponibles por carga combinada de incidentes abiertos o en proceso y mantenimientos pendientes de ejecutar o en curso.
+- El inicio y cierre por parte del técnico se integran en IncidentApp. El contrato para la aplicación Android está en `supabase/incidentapp/ANDROID_STUDIO_INTEGRATION.md`.
+
+## Flujos operativos de planta
+
+### Producción
+
+Aplica `supabase/migrations/39_erp_trazabilidad_produccion_inventario.sql` para habilitar la lectura del detalle de salidas de cada lote según el rol.
+
+1. En **Acopio → Nueva recepción**, el usuario autorizado registra la variedad, el agricultor, el lote y los kilogramos recibidos. Selecciona ese lote como materia prima al registrar producción.
+2. En **Producción → Nuevo lote**, el Operario o Gerencia de Operaciones ingresa código, fecha, turno, tiempo, lote de cáscara y kilogramos consumidos. Registra la merma y su motivo cuando corresponda.
+3. Usa **Añadir salida** para registrar el arroz pilado y los subproductos del mismo proceso. Cada salida lleva producto, presentación cuando corresponda, estiba, sacos y kilogramos. Antes de guardar, compara el total de salidas y la merma con el consumo informado.
+4. Al guardar, se descuenta el consumo de la disponibilidad de la cáscara y las salidas quedan **Pendientes**. En el historial, **Ver salidas** muestra el detalle de producto, presentación, estiba, sacos y kilogramos. El botón también está disponible para cuentas de consulta.
+5. Gerencia de Operaciones pulsa **Aprobar** o **Rechazar** en un lote pendiente. Aprobar incorpora las salidas al stock disponible. Rechazar devuelve el consumo al lote de cáscara y deja las salidas como rechazadas en el historial de movimientos.
+
+### Inventario
+
+- **Stock por ubicación** muestra una fila por producto, presentación, lote y estiba. **Disponible** es el saldo de movimientos aprobados. **Pendiente** muestra lo que espera aprobación. El saldo aprobado puede incluir kilogramos comprometidos en tickets, que el servidor considera al validar reducciones.
+- Busca por código de lote o pulsa el lote en la tabla para enfocarlo en el historial. **Historial de movimientos** muestra los 200 movimientos más recientes y permite filtrarlos por estado. Incluye lote, estiba, presentación, cantidades y motivo cuando corresponde.
+- Gerencia General y Gerencia de Operaciones pueden usar **Registrar ajuste** para un lote de producción. **Ajustar saldo** abre el formulario desde una fila y copia su producto, presentación, lote y estiba. Usa cantidades con signo e indica el motivo. El ajuste queda aprobado y se agrega al historial.
+- La migración `39_erp_trazabilidad_produccion_inventario.sql` valida en el servidor las reducciones de kilogramos y sacos de la presentación seleccionada y protege las reservas del lote. La pantalla también muestra el saldo aprobado de la fila antes de guardar.
+- La disponibilidad de la materia prima se consulta en **Acopio**. Las entradas y salidas de envases y demás insumos se registran en **Inventario → Alertas de stock mínimo → Todas las existencias → Registrar movimiento**, usando la unidad definida para cada insumo.
+
+**Comprobación de ejemplo en una base de prueba.** Consume 70 kg de cáscara en un lote con salidas de 50 kg de arroz pilado y 20 kg de subproducto. Antes de aprobarlo, las salidas deben mostrar 50 y 20 kg pendientes. Tras la aprobación deben sumarse 50 y 20 kg al disponible. En otro lote de prueba, rechaza la producción y confirma el retorno de su consumo a la disponibilidad de cáscara. Para probar los ajustes, selecciona una fila y comprueba que una reducción superior al saldo de su presentación sea rechazada.
+
+### Subproductos y Despachos
+
+1. **Subproductos producidos** muestra las salidas cuya categoría es **Subproducto** cuando su lote de producción está **Aprobado**. Una salida puede aparecer aquí sin estar disponible para ticket: para emitirlo debe quedar stock aprobado positivo del mismo producto, lote de origen y estiba. Si faltan filas, verifica la categoría y el estado del lote; si no aparece como opción al emitir, revisa **Inventario** por producto, lote y estiba.
+2. Solo el **Operario** emite tickets con **Nuevo ticket**. Selecciona producto y estiba y distribuye los kg entre los lotes de origen con saldo positivo. El ticket queda pendiente de pago. La RPC vuelve a comprobar el stock y las reservas de otros tickets al guardar; si el saldo libre cambió, rechaza la operación. Las reservas se mantienen hasta validar la salida.
+3. **Gerencia de Finanzas** abre **Finanzas y Cobranza → Tickets de subproducto pendientes de cobro** y registra el cobro con un número de recibo. La acción también permanece disponible en el historial de **Subproductos y Despachos**. Cobrar cambia el estado del ticket, pero no descuenta todavía el inventario.
+4. En garita, un **Operario distinto de quien cobró** usa **Validar salida**. La operación registra un movimiento de despacho por cada asignación de lote, descuenta esos kg del stock aprobado y conserva el ticket en el historial. No se puede validar un ticket pendiente de pago ni validar dos veces la misma salida.
+5. La migración `37_erp_consulta_despachos_operaciones.sql` habilita la consulta de tickets y lotes de origen para Gerencia de Operaciones. Los importes y recibos siguen restringidos a Finanzas y Gerencia General.
+
+**Prueba de aceptación en una base de pruebas.** Con un Operario, registra un lote con una salida de subproducto y confirma que no está disponible para ticket mientras el lote esté pendiente. Aprueba el lote con Gerencia de Operaciones y verifica que la salida aparece y que el stock aprobado es positivo en su estiba. Como Operario, usa **Nuevo ticket**, asigna una parte del saldo a su lote de origen y confirma que queda pendiente de pago; intenta reservar más kg que el saldo libre y confirma que la base lo rechaza. Cobra el primer ticket desde Finanzas con un recibo. Valídalo en garita con otro Operario y confirma que se genera el despacho con los kg asignados, baja el stock por esa cantidad y el ticket queda como pagado y con salida validada. Comprueba también que el cajero no puede validar su propio ticket.
+
+### Verificar maquinaria y QR
+
+En **Activos → Registro de activos → Verificar equipos de planta**, selecciona la sede. El cruce muestra candidatos por código o nombre y sus QR y series, cuando existen. Verifica físicamente la serie antes de registrar. **Registrar maquinaria** abre el formulario con sede, nombre y tipo **Maquinaria** ya seleccionados. El QR se genera al guardar.
+
+### Notificaciones
+
+La campana y el historial de **Notificaciones** están disponibles para todos los roles ERP activos. Ambos muestran las mismas fuentes: los avisos ERP visibles según el rol y las notificaciones de IncidentApp dirigidas a la cuenta autenticada. La campana muestra los 10 avisos más recientes y su contador incluye todas las notificaciones visibles sin leer. Marcar una notificación como leída en cualquiera de las dos vistas sincroniza el estado en la otra.
+
+## Fase 2 · Importar clientes y agricultores por CSV (IF-08)
+
+Aplica `supabase/migrations/38_erp_importar_catalogos_csv.sql` para habilitar la importación. Los roles de Gerencia General y Finanzas pueden entrar en **Catálogos → Importar CSV**.
+
+1. Selecciona el catálogo de destino y descarga su plantilla. Clientes requiere `documento,nombre,destino` y Agricultores requiere `documento,nombre,zona`. Los teléfonos son opcionales. En clientes, el límite de crédito y número máximo de cuotas toman 0 y 1 si se dejan vacíos.
+2. Carga un CSV de hasta 1.000 filas y 1 MB, separado por comas o punto y coma. Conserva los documentos como texto en Excel.
+3. Revisa la vista previa y corrige los errores señalados por línea antes de importar. Los DNI tienen 8 dígitos y los RUC, 11.
+4. Al confirmar, se registran los documentos nuevos en una sola transacción. Los documentos ya existentes se omiten y se contabilizan en el resultado. Los registros existentes conservan sus datos.

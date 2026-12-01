@@ -50,6 +50,8 @@ export interface PedidoComercial {
   salida_validada_garita: boolean;
   vendedor_id: string | null;
   observaciones: string | null;
+  tiene_cuotas: boolean;
+  plazo_max_cuotas: number | null;
   items: ItemPedidoComercial[];
 }
 
@@ -107,9 +109,10 @@ export async function listarComercializacion(): Promise<{
     await Promise.all([
       cliente
         .from('pedidos')
-        .select('id, numero_pedido, cliente_id, fecha, total_soles, estado, salida_validada_garita, vendedor_id, observaciones, clientes(nombre)')
+        .select('id, numero_pedido, cliente_id, fecha, total_soles, estado, salida_validada_garita, vendedor_id, observaciones, clientes(nombre, plazo_max_cuotas), cuotas(id)')
         .order('fecha', { ascending: false })
-        .limit(300),
+        .limit(300)
+        .limit(1, { referencedTable: 'cuotas' }),
       cliente
         .from('pedido_items')
         .select('id, pedido_id, producto_id, presentacion_id, lote_produccion_id, estiba_id, calibracion, sacos, kg, precio_venta, subtotal, productos(nombre), presentaciones(nombre)'),
@@ -160,7 +163,7 @@ export async function listarComercializacion(): Promise<{
 
   return {
     pedidos: (pedidosResult.data || []).map((item) => {
-      const clienteRelacionado = item.clientes as { nombre?: string } | null;
+      const clienteRelacionado = item.clientes as { nombre?: string; plazo_max_cuotas?: number } | null;
       return {
         id: item.id,
         numero_pedido: item.numero_pedido,
@@ -172,6 +175,8 @@ export async function listarComercializacion(): Promise<{
         salida_validada_garita: Boolean(item.salida_validada_garita),
         vendedor_id: item.vendedor_id,
         observaciones: item.observaciones,
+        tiene_cuotas: Boolean(item.cuotas?.length),
+        plazo_max_cuotas: clienteRelacionado?.plazo_max_cuotas ?? null,
         items: itemsPorPedido.get(item.id) || [],
       };
     }),
@@ -235,4 +240,13 @@ export function validarTransicionPedido(actual: EstadoPedido, siguiente: EstadoP
     return 'El pedido debe avanzar por los estados en orden.';
   }
   return null;
+}
+
+export async function programarCuotasPedido(pedidoId: string, cantidad: number, primerVencimiento: string): Promise<void> {
+  const { error } = await exigirSupabase().rpc('rpc_programar_cuotas_pedido', {
+    p_pedido_id: pedidoId,
+    p_cantidad: cantidad,
+    p_primer_vencimiento: primerVencimiento,
+  });
+  if (error) throw new Error(error.message);
 }

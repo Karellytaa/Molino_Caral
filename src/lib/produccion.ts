@@ -195,3 +195,65 @@ export async function decidirLoteProduccion(
   });
   if (error) throw new Error(`No se pudo actualizar el lote: ${error.message}`);
 }
+export interface ParadaMaquina {
+  id: string;
+  equipo_id: string;
+  inicio: string;
+  fin: string | null;
+  causa: string;
+  estado: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+}
+
+export async function listarParadasMaquina(): Promise<{ equipos: (OpcionProduccion & { activo: boolean })[]; paradas: ParadaMaquina[] }> {
+  const cliente = exigirSupabase();
+  const [equipos, paradas] = await Promise.all([
+    cliente.from('equipos').select('id, codigo, nombre, activo').order('orden_linea'),
+    cliente.from('paradas_maquina').select('id, equipo_id, inicio, fin, causa, estado').order('inicio', { ascending: false }),
+  ]);
+  if (equipos.error || paradas.error) throw new Error((equipos.error ?? paradas.error)!.message);
+  return { equipos: equipos.data, paradas: paradas.data as ParadaMaquina[] };
+}
+
+export async function registrarParadaMaquina(
+  input: Pick<ParadaMaquina, 'equipo_id' | 'inicio' | 'fin' | 'causa'>,
+  usuarioId: string
+): Promise<void> {
+  const { error } = await exigirSupabase().from('paradas_maquina').insert({ ...input, registrado_por: usuarioId });
+  if (error) throw new Error(error.message);
+}
+
+export async function decidirParadaMaquina(
+  id: string, estado: 'APROBADO' | 'RECHAZADO', usuarioId: string
+): Promise<void> {
+  const { data, error } = await exigirSupabase().from('paradas_maquina')
+    .update({ estado, aprobado_por: usuarioId }).eq('id', id).eq('estado', 'PENDIENTE').select('id').maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('La parada ya fue revisada o tu rol no puede modificarla.');
+}
+
+
+export interface SalidaLoteProduccion {
+  id: string;
+  producto: string;
+  presentacion: string;
+  estiba: string;
+  kg: number;
+  sacos: number;
+}
+
+export async function listarSalidasLoteProduccion(loteId: string): Promise<SalidaLoteProduccion[]> {
+  const { data, error } = await exigirSupabase().from('salidas_produccion')
+    .select('id, kg, sacos, productos(nombre), presentaciones(nombre), estibas(codigo,ubicacion)')
+    .eq('lote_produccion_id', loteId)
+    .order('creado_en').order('id');
+  if (error) throw new Error(`No se pudieron consultar las salidas del lote: ${error.message}`);
+  return (data ?? []).map((item) => {
+    const producto = item.productos as unknown as { nombre: string } | null;
+    const presentacion = item.presentaciones as unknown as { nombre: string } | null;
+    const estiba = item.estibas as unknown as { codigo: string; ubicacion: string } | null;
+    return {
+      id: item.id, producto: producto?.nombre ?? 'Producto', presentacion: presentacion?.nombre ?? 'Granel',
+      estiba: estiba ? `${estiba.codigo} · ${estiba.ubicacion}` : '—', kg: numero(item.kg), sacos: numero(item.sacos),
+    };
+  });
+}

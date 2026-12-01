@@ -1,16 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertCircle, Bell, Check, MailOpen, RefreshCw, Search } from 'lucide-react';
-import {
-  actualizarEstadoNotificacionERP,
-  listarHistorialNotificacionesERP,
-} from '../lib/supabase';
-import { NotificacionHistorial, PerfilUsuario } from '../types/erp';
+import { NotificacionHistorial } from '../types/erp';
 import { formatearFechaPeru } from '../utils/erpRules';
 import { TablePagination, useTablePagination } from './useTablePagination';
 
 interface NotificacionesProps {
-  usuarioActual: PerfilUsuario;
-  onEstadoAvisoERPActualizado: (avisoId: string, leido: boolean) => void;
+  avisos: NotificacionHistorial[];
+  cargando: boolean;
+  actualizando: boolean;
+  error: string | null;
+  onActualizar: () => Promise<void>;
+  onCambiarEstado: (aviso: NotificacionHistorial, leido: boolean) => Promise<void>;
 }
 
 type FiltroEstado = 'TODAS' | 'NO_LEIDAS' | 'LEIDAS';
@@ -26,30 +26,11 @@ const etiquetasTipo: Record<NotificacionHistorial['tipo'], string> = {
 };
 
 export const Notificaciones: React.FC<NotificacionesProps> = ({
-  usuarioActual,
-  onEstadoAvisoERPActualizado,
+  avisos, cargando, actualizando, error, onActualizar, onCambiarEstado,
 }) => {
-  const [avisos, setAvisos] = useState<NotificacionHistorial[]>([]);
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>('TODAS');
   const [filtroOrigen, setFiltroOrigen] = useState<FiltroOrigen>('TODAS');
-  const [cargando, setCargando] = useState(true);
-  const [actualizandoId, setActualizandoId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const cargar = async () => {
-    setCargando(true);
-    setError(null);
-    try {
-      setAvisos(await listarHistorialNotificacionesERP(usuarioActual.id));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar el historial de notificaciones.');
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  useEffect(() => { void cargar(); }, [usuarioActual.id]);
 
   const filtrados = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
@@ -68,23 +49,6 @@ export const Notificaciones: React.FC<NotificacionesProps> = ({
     });
   }, [avisos, busqueda, filtroEstado, filtroOrigen]);
   const paginaFiltrados = useTablePagination(filtrados);
-
-  const cambiarEstado = async (aviso: NotificacionHistorial) => {
-    const key = `${aviso.origen}:${aviso.id}`;
-    setActualizandoId(key);
-    setError(null);
-    try {
-      const leido = !aviso.leido;
-      setAvisos(
-        await actualizarEstadoNotificacionERP(aviso.origen, aviso.id, usuarioActual.id, leido)
-      );
-      if (aviso.origen === 'ERP') onEstadoAvisoERPActualizado(aviso.id, leido);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo actualizar la notificación.');
-    } finally {
-      setActualizandoId(null);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -137,7 +101,7 @@ export const Notificaciones: React.FC<NotificacionesProps> = ({
         <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           <AlertCircle className="h-5 w-5 shrink-0" />
           <span>{error}</span>
-          <button type="button" onClick={() => void cargar()} className="ml-auto font-semibold underline">
+          <button type="button" onClick={() => void onActualizar()} className="ml-auto font-semibold underline">
             Reintentar
           </button>
         </div>
@@ -151,8 +115,8 @@ export const Notificaciones: React.FC<NotificacionesProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => void cargar()}
-            disabled={cargando}
+            onClick={() => void onActualizar()}
+            disabled={cargando || actualizando}
             className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-stone-300 px-3 text-xs font-semibold text-stone-700 disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
@@ -196,8 +160,8 @@ export const Notificaciones: React.FC<NotificacionesProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => void cambiarEstado(aviso)}
-                      disabled={actualizandoId !== null}
+                      onClick={() => void onCambiarEstado(aviso, !aviso.leido)}
+                      disabled={actualizando}
                       className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold disabled:opacity-50 ${
                         aviso.leido
                           ? 'border border-stone-300 text-stone-700'

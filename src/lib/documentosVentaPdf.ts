@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { ComprobanteProveedor, DocumentoInternoVenta } from './documentosVentaCompra';
+import { ComprobanteProveedor, DocumentoInternoVenta, folioDocumentoVenta } from './documentosVentaCompra';
 import { cargarLogoCaral } from './logoCaral';
 
 const VERDE = '#197348';
@@ -18,10 +18,6 @@ function rgb(hex: string): [number, number, number] {
     Number.parseInt(value.slice(2, 4), 16),
     Number.parseInt(value.slice(4, 6), 16),
   ];
-}
-
-function numeroCorrelativo(value: number): string {
-  return String(value).padStart(8, '0');
 }
 
 function fechaLima(value: string): string {
@@ -46,7 +42,7 @@ function formatoImporte(moneda: string, value: number): string {
   return moneda === 'PEN' ? `S/ ${amount}` : `${moneda} ${amount}`;
 }
 
-export async function generarPdfDocumentoVenta(documento: DocumentoInternoVenta): Promise<Blob> {
+export async function generarPdfDocumentoVenta(documento: DocumentoInternoVenta, imprimir = false): Promise<Blob> {
   const logo = await cargarLogoCaral();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -56,7 +52,8 @@ export async function generarPdfDocumentoVenta(documento: DocumentoInternoVenta)
     NOTA_PEDIDO: 'Nota de pedido',
     ANULACION: 'Comprobante interno de anulación',
   };
-  const folio = `${documento.serie}-${numeroCorrelativo(documento.correlativo)}`;
+  const folio = folioDocumentoVenta(documento);
+  doc.setProperties({ title: `${tipoTitulo[documento.tipo]} ${folio}` });
   const cliente = documento.datos_snapshot.cliente;
 
   doc.setFillColor(...rgb(CREMA));
@@ -85,11 +82,6 @@ export async function generarPdfDocumentoVenta(documento: DocumentoInternoVenta)
   doc.setFontSize(16);
   doc.setTextColor(...rgb(VERDE));
   doc.text(tipoTitulo[documento.tipo], margin, cursorY);
-  if (documento.estado === 'ANULADO') {
-    doc.setTextColor(190, 30, 45);
-    doc.setFontSize(20);
-    doc.text('ANULADO', pageWidth - margin, cursorY, { align: 'right' });
-  }
   cursorY += 9;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
@@ -98,6 +90,12 @@ export async function generarPdfDocumentoVenta(documento: DocumentoInternoVenta)
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.text(`Fecha de emisión: ${fechaLima(documento.fecha_emision)}`, margin, cursorY);
+  if (documento.estado === 'ANULADO') {
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(190, 30, 45);
+    doc.text('ANULADO', pageWidth - margin, cursorY, { align: 'right' });
+    doc.setTextColor(...rgb(TEXTO));
+  }
   cursorY += 8;
 
   doc.setDrawColor(...rgb(BORDE));
@@ -190,6 +188,7 @@ export async function generarPdfDocumentoVenta(documento: DocumentoInternoVenta)
     doc.text(DISCLAIMER, margin, 286);
     doc.text(`Página ${pagina} de ${totalPaginas}`, pageWidth - margin, 286, { align: 'right' });
   }
+  if (imprimir) doc.autoPrint();
   return doc.output('blob');
 }
 

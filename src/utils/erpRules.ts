@@ -9,6 +9,26 @@ import {
 
 export const PESO_SACO_CASCARA_KG = 73;
 export const KG_POR_FANEGA = 146; // Regla 5: 1 fanega = 2 sacos = 146 kg
+export const ROLES_CON_NOTIFICACIONES: RolCodigo[] = [
+  'operario',
+  'gerente_operaciones',
+  'gerente_comercial',
+  'gerente_finanzas',
+  'gerente_general',
+  'gerente_acopio',
+];
+
+export function fechaCalendarioPeru(fecha: Date = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(fecha);
+}
+
+export function desplazarFecha(fecha: string, dias: number): string {
+  const dia = new Date(`${fecha}T00:00:00Z`);
+  dia.setUTCDate(dia.getUTCDate() + dias);
+  return dia.toISOString().slice(0, 10);
+}
 
 /**
  * Formatea una fecha ISO al formato peruano dd/mm/aaaa o dd/mm/aaaa HH:mm

@@ -26,10 +26,12 @@ const paginas: Record<string, { titulo: string; descripcion: string }> = {
   PRODUCCION: { titulo: 'Gestión de producción', descripcion: 'Gestiona lotes, procesamiento, salidas y rendimiento del molino.' },
   INVENTARIO: { titulo: 'Inventario', descripcion: 'Controla existencias, movimientos y ubicaciones.' },
   ACTIVOS_TI: {
-    titulo: 'Activos TI',
+    titulo: 'Registro de activos',
     descripcion: 'Administra equipos, consulta sus códigos QR e imprime etiquetas por sucursal.',
   },
+  MANTENIMIENTOS: { titulo: 'Gestión de mantenimientos', descripcion: 'Programa trabajos, asigna técnicos y consulta fechas, duración y SLA.' },
   COMERCIALIZACION: { titulo: 'Comercialización', descripcion: 'Gestiona pedidos, ventas y atención comercial.' },
+  COMPROBANTES_VENTA: { titulo: 'Comprobantes de venta', descripcion: 'Consulta y reimprime el historial de comprobantes internos.' },
   FINANZAS_COBRANZA: { titulo: 'Finanzas y Cobranza', descripcion: 'Consulta cartera, cobros y saldos pendientes.' },
   PLANILLAS: { titulo: 'Gestión de planillas', descripcion: 'Administra la información laboral y salarial del personal del molino.' },
   SUBPRODUCTOS_DESPACHOS: {

@@ -63,8 +63,9 @@ export async function listarFinanzas(): Promise<{
     cliente
       .from('cuotas')
       .select(
-        'id, pedido_id, numero, monto, monto_pagado, vencimiento, pagada, pedidos(numero_pedido, cliente_id, clientes(nombre))'
+        'id, pedido_id, numero, monto, monto_pagado, vencimiento, pagada, pedidos!inner(numero_pedido, cliente_id, clientes(nombre))'
       )
+      .neq('pedidos.estado', 'ANULADO')
       .order('vencimiento'),
     cliente
       .from('cobros')

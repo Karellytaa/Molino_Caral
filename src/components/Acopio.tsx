@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Catalogos } from './Catalogos';
+import { puedeGestionarCatalogo } from '../lib/catalogos';
 import { AlertCircle, CheckCircle2, FileText, Plus, RefreshCw, Search, Wheat, X } from 'lucide-react';
 import {
   listarAcopio,
@@ -66,6 +68,7 @@ function validar(formulario: FormularioAcopio): string | null {
 }
 
 export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
+  const [gestionCatalogo, setGestionCatalogo] = useState<'proveedores' | 'agricultores' | null>(null);
   const [lotes, setLotes] = useState<LoteCascara[]>([]);
   const [agricultores, setAgricultores] = useState<Awaited<ReturnType<typeof listarAcopio>>['catalogos']['agricultores']>([]);
   const [variedades, setVariedades] = useState<Awaited<ReturnType<typeof listarAcopio>>['catalogos']['variedades']>([]);
@@ -174,6 +177,18 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
     }
   };
 
+  if (gestionCatalogo && puedeGestionarCatalogo(gestionCatalogo, usuarioActual.roles)) {
+    return (
+      <div className="space-y-4">
+        <button type="button" onClick={() => { setGestionCatalogo(null); void cargar(); }}
+          className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50">
+          Volver a Acopio
+        </button>
+        <Catalogos usuarioActual={usuarioActual} soloCatalogo={gestionCatalogo} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
@@ -185,11 +200,25 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
             <h2 className="text-xl font-bold text-stone-900">Recepción de arroz cáscara</h2>
             <p className="mt-1 text-sm text-stone-600">Registra lotes recibidos y consulta el historial de acopio.</p>
           </div>
-          {puedeRegistrar && (
-            <button type="button" onClick={() => { setError(null); setModal(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800">
-              <Plus className="h-4 w-4" /> Nueva recepción
-            </button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {puedeGestionarCatalogo('proveedores', usuarioActual.roles) && (
+              <button type="button" onClick={() => setGestionCatalogo('proveedores')}
+                className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50">
+                Gestionar proveedores
+              </button>
+            )}
+            {puedeGestionarCatalogo('agricultores', usuarioActual.roles) && (
+              <button type="button" onClick={() => setGestionCatalogo('agricultores')}
+                className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50">
+                Gestionar agricultores
+              </button>
+            )}
+            {puedeRegistrar && (
+              <button type="button" onClick={() => { setError(null); setModal(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800">
+                <Plus className="h-4 w-4" /> Nueva recepción
+              </button>
+            )}
+          </div>
         </div>
         <div className="mt-5 relative max-w-lg">
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />

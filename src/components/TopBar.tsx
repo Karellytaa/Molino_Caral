@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   BookOpen,
+  CalendarClock,
   Check,
   ClipboardList,
   Factory,
@@ -21,15 +22,21 @@ import {
   Truck,
   Users,
 } from 'lucide-react';
-import { AvisoSistema, PerfilUsuario, RolCodigo } from '../types/erp';
-import { formatearFechaPeru, tienePermisoPorRoles } from '../utils/erpRules';
+import { contarAlertasStock } from '../lib/inventario';
+import { ROLES_COMPROBANTES_VENTA } from '../lib/documentosVentaCompra';
+import { NotificacionHistorial, PerfilUsuario, RolCodigo } from '../types/erp';
+import { formatearFechaPeru, ROLES_CON_NOTIFICACIONES, tienePermisoPorRoles } from '../utils/erpRules';
 
 interface TopBarProps {
   usuarioActual: PerfilUsuario;
   interfazActiva: string;
   onCambiarInterfaz: (codigo: string) => void;
-  avisosUsuario: AvisoSistema[];
-  onMarcarAvisoLeido: (id: string) => void;
+  avisosUsuario: NotificacionHistorial[];
+  errorAvisos: string | null;
+  cargandoAvisos: boolean;
+  actualizandoAviso: boolean;
+  onActualizarAvisos: () => Promise<void>;
+  onMarcarAvisoLeido: (aviso: NotificacionHistorial) => void;
   onCerrarSesion: () => Promise<void>;
   temaOscuro: boolean;
   onCambiarTema: () => void;
@@ -49,12 +56,20 @@ const ETIQUETAS_ROL: Record<string, string> = {
 const gruposEnlaces = [
   {
     titulo: 'Principal',
-    enlaces: [{
-      codigo: 'INICIO',
-      etiqueta: 'Inicio',
-      icono: Home,
-      rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general', 'gerente_acopio'],
-    }],
+    enlaces: [
+      {
+        codigo: 'INICIO',
+        etiqueta: 'Inicio',
+        icono: Home,
+        rolesPermitidos: ROLES_CON_NOTIFICACIONES,
+      },
+      {
+        codigo: 'NOTIFICACIONES',
+        etiqueta: 'Notificaciones',
+        icono: Bell,
+        rolesPermitidos: ROLES_CON_NOTIFICACIONES,
+      },
+    ],
   },
   {
     titulo: 'Operaciones',
@@ -63,10 +78,17 @@ const gruposEnlaces = [
       { codigo: 'ACOPIO', etiqueta: 'Acopio', icono: Sprout, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general', 'gerente_acopio'] },
       { codigo: 'PRODUCCION', etiqueta: 'Producción', icono: Factory, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general'] },
       { codigo: 'INVENTARIO', etiqueta: 'Inventario', icono: Package, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'] },
-      { codigo: 'ACTIVOS_TI', etiqueta: 'Activos TI', icono: QrCode, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
       { codigo: 'COMERCIALIZACION', etiqueta: 'Comercialización', icono: ShoppingCart, rolesPermitidos: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'] },
+      { codigo: 'COMPROBANTES_VENTA', etiqueta: 'Comprobantes de venta', icono: ReceiptText, rolesPermitidos: ROLES_COMPROBANTES_VENTA },
       { codigo: 'FINANZAS_COBRANZA', etiqueta: 'Finanzas y Cobranza', icono: Landmark, rolesPermitidos: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
       { codigo: 'SUBPRODUCTOS_DESPACHOS', etiqueta: 'Subproductos y Despachos', icono: Truck, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_finanzas', 'gerente_general'] },
+    ],
+  },
+  {
+    titulo: 'Activos',
+    enlaces: [
+      { codigo: 'ACTIVOS_TI', etiqueta: 'Registro de activos', icono: QrCode, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
+      { codigo: 'MANTENIMIENTOS', etiqueta: 'Gestión de mantenimientos', icono: CalendarClock, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
     ],
   },
   {
@@ -81,7 +103,6 @@ const gruposEnlaces = [
       { codigo: 'IF-02', etiqueta: 'Usuarios y Roles', icono: Users, rolesPermitidos: ['gerente_general'] },
       { codigo: 'SEDES', etiqueta: 'Sedes', icono: MapPin, rolesPermitidos: ['gerente_general'] },
       { codigo: 'IF-03', etiqueta: 'Bitácora', icono: ClipboardList, rolesPermitidos: ['gerente_general'] },
-      { codigo: 'NOTIFICACIONES', etiqueta: 'Notificaciones', icono: ReceiptText, rolesPermitidos: ['gerente_general'] },
       { codigo: 'REPORTES', etiqueta: 'Reportes', icono: FileBarChart, rolesPermitidos: ['gerente_general'] },
     ],
     rolesPermitidos: ['gerente_general'],
@@ -93,6 +114,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   interfazActiva,
   onCambiarInterfaz,
   avisosUsuario,
+  errorAvisos,
+  cargandoAvisos,
+  actualizandoAviso,
+  onActualizarAvisos,
   onMarcarAvisoLeido,
   onCerrarSesion,
   temaOscuro,
@@ -101,6 +126,32 @@ export const TopBar: React.FC<TopBarProps> = ({
   onCambiarPanelLateral,
 }) => {
   const [avisosAbierto, setAvisosAbierto] = useState(false);
+  const [alertasStock, setAlertasStock] = useState<number | null>(null);
+  const puedeVerStock = tienePermisoPorRoles(usuarioActual.roles, [
+    'operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general',
+  ]);
+
+  useEffect(() => {
+    if (!puedeVerStock) return;
+    let activo = true;
+    const consultar = () => {
+      if (document.hidden) return;
+      void contarAlertasStock().then((cantidad) => {
+        if (activo) setAlertasStock(cantidad);
+      }).catch(() => {
+        if (activo) setAlertasStock(null);
+      });
+    };
+    consultar();
+    const intervalo = window.setInterval(consultar, 60_000);
+    document.addEventListener('visibilitychange', consultar);
+    return () => {
+      activo = false;
+      window.clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', consultar);
+    };
+  }, [puedeVerStock, usuarioActual.id, interfazActiva]);
+
   const noLeidos = avisosUsuario.filter((aviso) => !aviso.leido);
   const roles = usuarioActual.roles.map((rol) => ETIQUETAS_ROL[rol] || rol).join(' + ');
   const gruposVisibles = gruposEnlaces
@@ -183,7 +234,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             aria-label={`Avisos del sistema (${noLeidos.length} sin leer)`}
-            onClick={() => setAvisosAbierto((abierto) => !abierto)}
+            aria-expanded={avisosAbierto}
+            onClick={() => {
+              if (!avisosAbierto) void onActualizarAvisos();
+              setAvisosAbierto(!avisosAbierto);
+            }}
             className="relative flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg bg-[#eaf3ec] px-2 text-[#197348] transition-colors hover:bg-[#d7e8dc]"
           >
             <Bell className="h-4 w-4 text-[#f4b82e]" />
@@ -207,8 +262,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               <div className="flex items-center justify-between border-b border-[#c9ded0] bg-[#eaf3ec] px-4 py-3">
                 <div>
-                  <h3 className="text-sm font-bold">Avisos Internos (Canal: app)</h3>
-                  <p className="text-xs text-[#496052]">Filtrados para: {roles}</p>
+                  <h3 className="text-sm font-bold">Notificaciones recientes</h3>
                 </div>
                 <button
                   type="button"
@@ -220,15 +274,15 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
 
               <div className="max-h-80 overflow-y-auto divide-y divide-[#e3eee6]">
-                {avisosUsuario.length === 0 ? (
-                  <p className="p-6 text-center text-sm text-[#496052]">
-                    No tienes avisos registrados para tus roles actuales.
-                  </p>
-                ) : (
-                  avisosUsuario.map((aviso) => (
-                    <div key={aviso.id} className="p-3.5">
+                {errorAvisos && <p role="alert" className="p-3 text-xs text-red-800">{errorAvisos}</p>}
+                {cargandoAvisos && <p role="status" className="p-3 text-xs">Actualizando notificaciones…</p>}
+                {!cargandoAvisos && !errorAvisos && avisosUsuario.length === 0 && (
+                  <p className="p-6 text-center text-sm text-[#496052]">No tienes notificaciones.</p>
+                )}
+                {avisosUsuario.slice(0, 10).map((aviso) => (
+                    <div key={`${aviso.origen}:${aviso.id}`} className="p-3.5">
                       <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#496052]">
-                        <span className="font-mono font-medium text-[#9a6b00]">{aviso.tipo}</span>
+                        <span className="font-mono font-medium text-[#9a6b00]">{aviso.origen === 'ERP' ? 'ERP' : 'Aplicación móvil'}</span>
                         <span className="font-mono tabular-nums">{formatearFechaPeru(aviso.fecha)}</span>
                       </div>
                       <p className="mb-1 text-sm font-semibold">{aviso.titulo}</p>
@@ -236,7 +290,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                       {!aviso.leido ? (
                         <button
                           type="button"
-                          onClick={() => onMarcarAvisoLeido(aviso.id)}
+                          disabled={actualizandoAviso}
+                          onClick={() => onMarcarAvisoLeido(aviso)}
                           className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#197348] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#145a38]"
                         >
                           <Check className="h-3.5 w-3.5" />
@@ -246,8 +301,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                         <span className="text-xs text-[#496052]">Leído</span>
                       )}
                     </div>
-                  ))
-                )}
+                ))}
+              </div>
+              <div className="border-t border-[#c9ded0] px-4 py-2">
+                <button type="button" onClick={() => { setAvisosAbierto(false); navegar('NOTIFICACIONES'); }}
+                  className="min-h-9 text-sm font-semibold text-[#197348] hover:underline">
+                  Ver todas las notificaciones
+                </button>
               </div>
             </div>
           )}
@@ -281,6 +341,10 @@ export const TopBar: React.FC<TopBarProps> = ({
                 >
                   <enlace.icono className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
                   <span>{enlace.etiqueta}</span>
+                  {enlace.codigo === 'INVENTARIO' && alertasStock !== null && alertasStock > 0 && (
+                    <span className="ml-auto rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900"
+                      aria-label={`${alertasStock} alertas de stock`} title="Alertas de stock">{alertasStock}</span>
+                  )}
                 </button>
               ))}
             </div>

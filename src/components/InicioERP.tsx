@@ -7,11 +7,14 @@ import {
   ClipboardList,
   Factory,
   Package,
+  ReceiptText,
   ShoppingCart,
   Sprout,
   Truck,
   Users,
 } from 'lucide-react';
+import { ROLES_COMPROBANTES_VENTA } from '../lib/documentosVentaCompra';
+import { desplazarFecha, fechaCalendarioPeru, tienePermisoPorRoles } from '../utils/erpRules';
 import { PerfilUsuario } from '../types/erp';
 import {
   cargarDashboardGerenciaGeneral,
@@ -24,7 +27,10 @@ interface InicioERPProps {
   onIrAInterfaz: (codigo: string) => void;
 }
 
-type PresetPeriodo = 'hoy' | 'semana' | 'mes' | 'personalizado';
+const periodos = {
+  ultimos30: 'Últimos 30 días', hoy: 'Hoy', semana: 'Esta semana', mes: 'Este mes', personalizado: 'Rango personalizado',
+};
+type PresetPeriodo = keyof typeof periodos;
 
 const numeroFormato = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 });
 const monedaFormato = new Intl.NumberFormat('es-PE', {
@@ -33,30 +39,15 @@ const monedaFormato = new Intl.NumberFormat('es-PE', {
   maximumFractionDigits: 2,
 });
 
-function fechaLocal(fecha: Date): string {
-  const year = fecha.getFullYear();
-  const month = String(fecha.getMonth() + 1).padStart(2, '0');
-  const day = String(fecha.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function periodoInicial(): DashboardPeriodo {
-  const hoy = new Date();
-  return { inicio: fechaLocal(hoy), fin: fechaLocal(hoy) };
-}
-
 function periodoDesdePreset(preset: PresetPeriodo): DashboardPeriodo {
-  const hoy = new Date();
-  const fin = fechaLocal(hoy);
-  if (preset === 'hoy') return { inicio: fin, fin };
+  const fin = fechaCalendarioPeru();
+  if (preset === 'ultimos30') return { inicio: desplazarFecha(fin, -29), fin };
   if (preset === 'mes') return { inicio: `${fin.slice(0, 8)}01`, fin };
   if (preset === 'semana') {
-    const inicio = new Date(hoy);
-    const dia = inicio.getDay();
-    inicio.setDate(inicio.getDate() - (dia === 0 ? 6 : dia - 1));
-    return { inicio: fechaLocal(inicio), fin };
+    const dia = new Date(`${fin}T00:00:00Z`).getUTCDay();
+    return { inicio: desplazarFecha(fin, dia === 0 ? -6 : 1 - dia), fin };
   }
-  return periodoInicial();
+  return { inicio: fin, fin };
 }
 
 function fechaTexto(fecha: string): string {
@@ -122,13 +113,19 @@ function SinRegistros() {
 }
 
 export const InicioERP: React.FC<InicioERPProps> = ({ usuarioActual, onIrAInterfaz }) => {
-  const [preset, setPreset] = useState<PresetPeriodo>('hoy');
-  const [periodo, setPeriodo] = useState<DashboardPeriodo>(periodoInicial);
+  const [preset, setPreset] = useState<PresetPeriodo>('ultimos30');
+  const [periodo, setPeriodo] = useState<DashboardPeriodo>(() => periodoDesdePreset('ultimos30'));
   const [dashboard, setDashboard] = useState<DashboardGerenciaGeneral | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const cargar = async () => {
+    if (!periodo.inicio || !periodo.fin || periodo.inicio > periodo.fin) {
+      setDashboard(null);
+      setCargando(false);
+      setError('Selecciona un rango de fechas válido.');
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -144,8 +141,10 @@ export const InicioERP: React.FC<InicioERPProps> = ({ usuarioActual, onIrAInterf
     void cargar();
   }, [periodo.inicio, periodo.fin]);
 
-  const fechaActual = fechaTexto(fechaLocal(new Date())).toUpperCase();
+  const fechaActual = fechaTexto(fechaCalendarioPeru()).toUpperCase();
   const accesos = [
+    ...(tienePermisoPorRoles(usuarioActual.roles, ROLES_COMPROBANTES_VENTA)
+      ? [{ codigo: 'COMPROBANTES_VENTA', titulo: 'Comprobantes de venta', descripcion: 'Consulta y reimpresión.', icono: ReceiptText }] : []),
     ...(usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_finanzas')
       ? [{ codigo: 'PLANILLAS', titulo: 'Planillas', descripcion: 'Configuración laboral y contratos.', icono: Banknote }] : []),
     { codigo: 'CATALOGOS', titulo: 'Catálogos', descripcion: 'Maestros del molino.', icono: BookOpen },
@@ -204,7 +203,7 @@ export const InicioERP: React.FC<InicioERPProps> = ({ usuarioActual, onIrAInterf
             <p className="mt-1 text-xs text-stone-500">{resumenPeriodo}</p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
-            {(['hoy', 'semana', 'mes', 'personalizado'] as PresetPeriodo[]).map((opcion) => (
+            {(Object.keys(periodos) as PresetPeriodo[]).map((opcion) => (
               <button
                 key={opcion}
                 type="button"
@@ -218,13 +217,7 @@ export const InicioERP: React.FC<InicioERPProps> = ({ usuarioActual, onIrAInterf
                     : 'bg-stone-50 text-stone-600 hover:bg-stone-100'
                 }`}
               >
-                {opcion === 'hoy'
-                  ? 'Hoy'
-                  : opcion === 'semana'
-                    ? 'Esta semana'
-                    : opcion === 'mes'
-                      ? 'Este mes'
-                      : 'Rango personalizado'}
+                {periodos[opcion]}
               </button>
             ))}
             {preset === 'personalizado' && (
@@ -311,7 +304,8 @@ export const InicioERP: React.FC<InicioERPProps> = ({ usuarioActual, onIrAInterf
             </PanelGrafico>
 
             <PanelGrafico titulo="Cáscara recibida vs. arroz pilado obtenido" descripcion="Comparación de etapas distintas; no representa merma.">
-              <div className="flex h-48 items-end justify-center gap-12">
+              {dashboard.comparacion.recibidosKg === 0 && dashboard.comparacion.producidoKg === 0 ? <SinRegistros /> : (
+                <div className="flex h-48 items-end justify-center gap-12">
                 {[
                   { etiqueta: 'Recibido', valor: dashboard.comparacion.recibidosKg, color: 'bg-[#197348]' },
                   { etiqueta: 'Pilado', valor: dashboard.comparacion.producidoKg, color: 'bg-[#e85d04]' },
@@ -322,7 +316,8 @@ export const InicioERP: React.FC<InicioERPProps> = ({ usuarioActual, onIrAInterf
                     <span className="text-xs text-stone-500">{item.etiqueta}</span>
                   </div>
                 ))}
-              </div>
+                </div>
+              )}
             </PanelGrafico>
 
             <PanelGrafico titulo="Evolución de ventas" descripcion="Importe de pedidos válidos por periodo.">

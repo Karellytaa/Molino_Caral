@@ -421,3 +421,27 @@ Requisitos:
     muestra los errores devueltos por RLS/RPC.
 No cambies la interfaz del ERP ni mezcles sus roles o tablas con IncidentApp.
 ```
+
+## Mantenimientos de activos
+
+Aplica `36_incidentapp_mantenimientos.sql` después de las migraciones anteriores. El ERP muestra la agenda bajo **Activos → Gestión de mantenimientos** y permite planificar preventivos sobre activos operativos. Cambiar un activo a **Mantenimiento** abre su programación o deja una entrada pendiente.
+
+### Pantalla del técnico en Android
+
+Usa el token Auth del técnico. Sus mantenimientos son independientes de sus incidentes y se pueden mostrar en una pestaña **Mis mantenimientos**.
+
+- Lista con `GET /rest/v1/inc_mantenimientos?select=id,activo_id,tecnico_id,descripcion,estado,fecha_registro,inicio_programado,fin_programado,sla_minutos,inicio_real,fin_real,detalle_cierre,activo:inc_activos_ti(nombre,codigo_qr)&tecnico_id=eq.<uuid-de-la-sesion>&order=inicio_programado.asc`. Pagina la respuesta si hace falta. RLS garantiza que el técnico solo pueda leer sus propias asignaciones en su empresa y sucursal.
+- Presenta la agenda vigente con estados `PROGRAMADO` y `EN_CURSO`. Refresca al abrir o volver a la pantalla. El historial usa `FINALIZADO` y `CANCELADO`. Las marcas de tiempo se devuelven con zona horaria y se presentan en `America/Lima`.
+- Para iniciar o finalizar llama a `POST /rest/v1/rpc/inc_avanzar_mantenimiento`. Iniciar requiere una tarea programada. Finalizar requiere una tarea en curso y el detalle de lo realizado. El servidor actualiza el mantenimiento y cambia el activo a **Operativo** en una sola transacción.
+
+Ejemplo de cierre:
+
+```json
+{
+  "p_mantenimiento_id": "<uuid-del-mantenimiento>",
+  "p_accion": "FINALIZAR",
+  "p_detalle": "Se cambió el rodamiento y se probó la máquina."
+}
+```
+
+Para iniciar, usa `"p_accion": "INICIAR"` y omite el detalle. Después de cada operación, vuelve a consultar la lista y los datos del activo. La programación y asignación las hacen los administradores de la sucursal desde el ERP.

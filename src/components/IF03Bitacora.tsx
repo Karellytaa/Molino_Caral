@@ -162,7 +162,7 @@ export const IF03Bitacora: React.FC<IF03BitacoraProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-stone-50 border-b border-stone-200 text-xs font-semibold text-stone-600">
-                <th className="py-3.5 px-4">ID / Fecha (Lima)</th>
+                <th className="py-3.5 px-4">ID / Fecha</th>
                 <th className="py-3.5 px-4">Usuario</th>
                 <th className="py-3.5 px-4">Acción · Tabla</th>
                 <th className="py-3.5 px-4">Registro ID</th>

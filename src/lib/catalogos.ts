@@ -4,19 +4,22 @@ import {
   CatalogoCodigo,
   ClienteCatalogo,
   EquipoCatalogo,
+  InsumoCatalogo,
+  ProveedorCatalogo,
   EstibaCatalogo,
   PresentacionCatalogo,
   ProductoCatalogo,
   RolCatalogo,
   VariedadCatalogo,
-  VariedadCatalogoInput,
 } from '../types/catalogos';
-import { PerfilUsuario } from '../types/erp';
+import { PerfilUsuario, RolCodigo } from '../types/erp';
 import { tienePermisoPorRoles } from '../utils/erpRules';
 
 export interface CatalogosERP {
   clientes: ClienteCatalogo[];
   agricultores: AgricultorCatalogo[];
+  proveedores: ProveedorCatalogo[];
+  insumos_inventario: InsumoCatalogo[];
   variedades: VariedadCatalogo[];
   productos: ProductoCatalogo[];
   presentaciones: PresentacionCatalogo[];
@@ -45,49 +48,77 @@ function exigirSupabase(): NonNullable<typeof supabase> {
   return supabase;
 }
 
-export async function listarCatalogosERP(): Promise<CatalogosERP> {
+export async function listarCatalogosERP(tablas = TABLAS_CATALOGO): Promise<Partial<CatalogosERP>> {
   const cliente = exigirSupabase();
   const resultados = await Promise.all(
-    TABLAS_CATALOGO.map(async (tabla) => {
+    tablas.map(async (tabla) => {
       const { data, error } = await cliente.from(tabla).select('*').order('creado_en', {
         ascending: false,
       });
       if (error) {
+        if (error.code === 'PGRST205' && (tabla === 'proveedores' || tabla === 'insumos_inventario')) {
+          throw new Error('Este catálogo aún no está disponible en Supabase. Pide al administrador que aplique la migración 35 y luego pulsa Actualizar.');
+        }
         throw new Error(`No se pudo consultar el catálogo ${tabla}: ${error.message}`);
       }
       return [tabla, data || []] as const;
     })
   );
 
-  return Object.fromEntries(resultados) as unknown as CatalogosERP;
+  return Object.fromEntries(resultados) as Partial<CatalogosERP>;
 }
 
-export async function guardarVariedadERP(
-  input: VariedadCatalogoInput,
+const gerenciaOperativa: RolCodigo[] = ['gerente_general', 'gerente_operaciones'];
+const rolesEdicion: Record<CatalogoCodigo, RolCodigo[]> = {
+  clientes: ['gerente_general', 'gerente_comercial'],
+  proveedores: [...gerenciaOperativa, 'gerente_acopio'],
+  insumos_inventario: gerenciaOperativa,
+  agricultores: [...gerenciaOperativa, 'gerente_acopio', 'operario'],
+  variedades: gerenciaOperativa,
+  productos: gerenciaOperativa,
+  presentaciones: gerenciaOperativa,
+  equipos: gerenciaOperativa,
+  estibas: gerenciaOperativa,
+  roles: [],
+};
+
+export function puedeGestionarCatalogo(tabla: CatalogoCodigo, roles: RolCodigo[]): boolean {
+  return tienePermisoPorRoles(roles, rolesEdicion[tabla]);
+}
+
+export async function guardarRegistroCatalogo(
+  tabla: CatalogoCodigo,
+  payload: Record<string, string | number | boolean | null>,
   id: string | undefined,
   actor: PerfilUsuario
-): Promise<VariedadCatalogo> {
+): Promise<void> {
   const cliente = exigirSupabase();
-  if (!tienePermisoPorRoles(actor.roles, ['gerente_general', 'gerente_operaciones'])) {
-    throw new Error(
-      'La política RLS permite modificar variedades únicamente a gerente_general o gerente_operaciones.'
-    );
+  if (!puedeGestionarCatalogo(tabla, actor.roles)) {
+    throw new Error('Tu rol no tiene permiso para modificar este catálogo.');
   }
 
-  const payload = {
-    codigo: input.codigo.trim().toUpperCase(),
-    nombre: input.nombre.trim(),
-    descripcion: input.descripcion.trim() || null,
-    activo: input.activo,
-  };
-
+  const registros = cliente.from(tabla);
   const query = id
-    ? cliente.from('variedades').update(payload).eq('id', id).select('*').single()
-    : cliente.from('variedades').insert(payload).select('*').single();
-  const { data, error } = await query;
+    ? registros.update(payload).eq('id', id)
+    : registros.insert<typeof payload>(payload);
+  const { error } = await query.select('id').single();
 
   if (error) {
-    throw new Error(`No se pudo guardar la variedad: ${error.message}`);
+    throw new Error(error.code === '23505'
+      ? 'Ya existe un registro con ese código, documento o nombre.'
+      : `No se pudo guardar el registro: ${error.message}`);
   }
-  return data as VariedadCatalogo;
+}
+
+
+export async function importarCatalogoERP(
+  catalogo: import('../utils/importacionCatalogos').CatalogoImportable,
+  filas: import('../utils/importacionCatalogos').FilaImportacionCatalogo['datos'][]
+): Promise<{ insertados: number; omitidos: number }> {
+  const { data, error } = await exigirSupabase().rpc('rpc_importar_catalogo_erp', {
+    p_catalogo: catalogo, p_filas: filas,
+  });
+  if (error?.code === 'PGRST202') throw new Error('La carga CSV requiere aplicar la migración 38 en Supabase.');
+  if (error) throw new Error(error.message);
+  return data as { insertados: number; omitidos: number };
 }

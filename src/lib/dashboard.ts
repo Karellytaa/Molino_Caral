@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { desplazarFecha, fechaCalendarioPeru } from '../utils/erpRules';
 
 export interface DashboardPeriodo {
   inicio: string;
@@ -66,12 +67,6 @@ function numero(value: number | string | null | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function siguienteDia(fecha: string): string {
-  const siguiente = new Date(`${fecha}T00:00:00`);
-  siguiente.setDate(siguiente.getDate() + 1);
-  return siguiente.toISOString();
-}
-
 function agruparPeriodo(fecha: string, inicio: string, fin: string): string {
   const dias = Math.round(
     (new Date(`${fin}T00:00:00`).getTime() - new Date(`${inicio}T00:00:00`).getTime()) /
@@ -85,7 +80,7 @@ export async function cargarDashboardGerenciaGeneral(
   periodo: DashboardPeriodo
 ): Promise<DashboardGerenciaGeneral> {
   const cliente = exigirSupabase();
-  const finExclusivo = siguienteDia(periodo.fin);
+  const finExclusivo = `${desplazarFecha(periodo.fin, 1)}T00:00:00-05:00`;
 
   const [
     recepcionesResult,
@@ -115,7 +110,7 @@ export async function cargarDashboardGerenciaGeneral(
       .from('pedidos')
       .select('id, fecha, total_soles, estado')
       .neq('estado', 'ANULADO')
-      .gte('fecha', `${periodo.inicio}T00:00:00`)
+      .gte('fecha', `${periodo.inicio}T00:00:00-05:00`)
       .lt('fecha', finExclusivo)
       .order('fecha', { ascending: true }),
     cliente
@@ -189,7 +184,7 @@ export async function cargarDashboardGerenciaGeneral(
 
   const ventasMap = new Map<string, number>();
   for (const pedido of pedidos) {
-    const periodoGrafico = agruparPeriodo(pedido.fecha, periodo.inicio, periodo.fin);
+    const periodoGrafico = agruparPeriodo(fechaCalendarioPeru(new Date(pedido.fecha)), periodo.inicio, periodo.fin);
     ventasMap.set(
       periodoGrafico,
       (ventasMap.get(periodoGrafico) || 0) + numero(pedido.total_soles)

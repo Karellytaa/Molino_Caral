@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, ClipboardList, CreditCard, DollarSign, RefreshCw, Search } from 'lucide-react';
 import {
   CarteraCliente,
@@ -7,6 +7,7 @@ import {
   listarFinanzas,
   registrarCobro,
 } from '../lib/finanzas';
+import { listarTicketsPendientesCobro, registrarCobroTicket, TicketPendienteCobro } from '../lib/subproductos';
 import { PerfilUsuario } from '../types/erp';
 import { formatearFechaPeru, tienePermisoPorRoles } from '../utils/erpRules';
 import { TablePagination, useTablePagination } from './useTablePagination';
@@ -42,31 +43,46 @@ export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActua
   const [cartera, setCartera] = useState<CarteraCliente[]>([]);
   const [cuotas, setCuotas] = useState<CuotaFinanciera[]>([]);
   const [cobros, setCobros] = useState<CobroFinanciero[]>([]);
+  const [ticketsSubproducto, setTicketsSubproducto] = useState<TicketPendienteCobro[]>([]);
+  const [errorTickets, setErrorTickets] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [filtroCartera, setFiltroCartera] = useState<'TODOS' | CarteraCliente['estado_pago_calculado']>('TODOS');
   const [filtroCuota, setFiltroCuota] = useState<FiltroCuota>('PENDIENTES');
   const [cuotaSeleccionada, setCuotaSeleccionada] = useState('');
   const [monto, setMonto] = useState('');
   const [recibo, setRecibo] = useState('');
+  const campoMonto = useRef<HTMLInputElement>(null);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const puedeCobrar = tienePermisoPorRoles(usuarioActual.roles, ['gerente_finanzas']);
+  const puedeVerTickets = tienePermisoPorRoles(usuarioActual.roles, ['gerente_finanzas', 'gerente_general']);
 
   const cargar = async () => {
     setCargando(true);
     setError(null);
-    try {
-      const datos = await listarFinanzas();
-      setCartera(datos.cartera);
-      setCuotas(datos.cuotas);
-      setCobros(datos.cobros);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar Finanzas y Cobranza.');
-    } finally {
-      setCargando(false);
+    setErrorTickets(null);
+    const [finanzas, tickets] = await Promise.allSettled([
+      listarFinanzas(),
+      puedeVerTickets ? listarTicketsPendientesCobro() : Promise.resolve([]),
+    ]);
+
+    if (finanzas.status === 'fulfilled') {
+      setCartera(finanzas.value.cartera);
+      setCuotas(finanzas.value.cuotas);
+      setCobros(finanzas.value.cobros);
+    } else {
+      setError(finanzas.reason instanceof Error ? finanzas.reason.message : 'No se pudo cargar Finanzas y Cobranza.');
     }
+
+    if (tickets.status === 'fulfilled') {
+      setTicketsSubproducto(tickets.value);
+    } else {
+      setTicketsSubproducto([]);
+      setErrorTickets(tickets.reason instanceof Error ? tickets.reason.message : 'No se pudieron cargar los tickets de subproductos.');
+    }
+    setCargando(false);
   };
 
   useEffect(() => {
@@ -98,6 +114,7 @@ export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActua
   const paginaCartera = useTablePagination(carteraFiltrada);
   const paginaCuotas = useTablePagination(cuotasFiltradas);
   const paginaCobros = useTablePagination(cobros);
+  const paginaTicketsSubproducto = useTablePagination(ticketsSubproducto);
 
   const deudaTotal = cartera.reduce((sum, item) => sum + item.saldo_pendiente_soles, 0);
   const clientesConDeuda = cartera.filter((item) => item.saldo_pendiente_soles > 0).length;
@@ -110,6 +127,7 @@ export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActua
 
   const guardarCobro = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!puedeCobrar || guardando) return;
     const valor = Number(monto);
     if (!cuotaElegida || cuotaElegida.pagada) {
       setError('Selecciona una cuota pendiente.');
@@ -140,6 +158,24 @@ export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActua
     }
   };
 
+  const guardarCobroTicket = async (ticket: TicketPendienteCobro) => {
+    if (!puedeCobrar || guardando) return;
+    const reciboTicket = window.prompt(`Recibo para el ticket ${ticket.numero_ticket}:`);
+    if (!reciboTicket?.trim()) return;
+    if (!window.confirm(`¿Registrar el cobro del ticket ${ticket.numero_ticket} por ${soles(ticket.importe)}?`)) return;
+    setGuardando(true);
+    setError(null);
+    try {
+      await registrarCobroTicket(ticket.id, reciboTicket);
+      setMensaje(`Ticket ${ticket.numero_ticket} cobrado correctamente.`);
+      await cargar();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cobrar el ticket de subproducto.');
+    } finally {
+      setGuardando(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
@@ -149,9 +185,10 @@ export const FinanzasCobranza: React.FC<FinanzasCobranzaProps> = ({ usuarioActua
       {mensaje && <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><CheckCircle2 className="h-5 w-5" />{mensaje}</div>}
       {error && <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"><AlertCircle className="mt-0.5 h-5 w-5 shrink-0" /><span>{error}<button type="button" onClick={() => void cargar()} className="ml-3 font-semibold underline">Reintentar</button></span></div>}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"><Metric label="Saldo pendiente" value={soles(deudaTotal)} icon={<DollarSign className="h-5 w-5" />} /><Metric label="Clientes con deuda" value={clientesConDeuda.toLocaleString('es-PE')} icon={<ClipboardList className="h-5 w-5" />} /><Metric label="Cuotas vencidas" value={vencidas.toLocaleString('es-PE')} icon={<AlertCircle className="h-5 w-5" />} /><Metric label="Próximas a vencer" value={proximas.toLocaleString('es-PE')} icon={<CreditCard className="h-5 w-5" />} /><Metric label="Cobros del mes" value={soles(cobrosPeriodo)} icon={<CheckCircle2 className="h-5 w-5" />} /></section>
+      {puedeVerTickets && <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><Header titulo="Tickets de subproducto pendientes de cobro" subtitulo={errorTickets ? 'Consulta pendiente' : `${ticketsSubproducto.length} tickets pendientes`} onRefresh={() => void cargar()} cargando={cargando} />{cargando ? <Empty text="Cargando tickets pendientes..." /> : errorTickets ? <p role="alert" className="m-4 rounded-xl bg-red-50 p-3 text-sm text-red-900">{errorTickets}</p> : ticketsSubproducto.length === 0 ? <Empty text="No hay tickets de subproducto pendientes de cobro." /> : <><div className="overflow-x-auto"><table className="w-full min-w-[950px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Ticket</th><th className="px-4 py-3">Subproducto</th><th className="px-4 py-3">Comprador</th><th className="px-4 py-3">Cantidad</th><th className="px-4 py-3">Importe</th><th className="px-4 py-3">Registrado</th><th className="px-4 py-3">Acción</th></tr></thead><tbody className="divide-y divide-stone-200">{paginaTicketsSubproducto.pageRows.map((ticket) => <tr key={ticket.id}><td className="px-4 py-3.5 font-mono text-xs font-semibold text-stone-900">{ticket.numero_ticket}</td><td className="px-4 py-3.5 text-stone-700">{ticket.producto_nombre}<span className="block text-xs text-stone-500">{ticket.producto_codigo}</span></td><td className="px-4 py-3.5 text-stone-700">{ticket.comprador_nombre}</td><td className="px-4 py-3.5 text-stone-700">{ticket.kg.toLocaleString('es-PE')} kg</td><td className="px-4 py-3.5 font-semibold text-stone-900">{soles(ticket.importe)}</td><td className="px-4 py-3.5 text-stone-700">{formatearFechaPeru(ticket.creado_en)}</td><td className="px-4 py-3.5">{puedeCobrar && <button type="button" onClick={() => void guardarCobroTicket(ticket)} disabled={guardando} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"><CreditCard className="h-4 w-4" />Cobrar</button>}</td></tr>)}</tbody></table></div><TablePagination page={paginaTicketsSubproducto.page} totalPages={paginaTicketsSubproducto.totalPages} totalRows={paginaTicketsSubproducto.totalRows} onPageChange={paginaTicketsSubproducto.setPage} /></>}</section>}
       <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><Header titulo="Cartera de clientes" subtitulo={`${carteraFiltrada.length} clientes visibles`} onRefresh={() => void cargar()} cargando={cargando} />{cargando ? <Empty text="Cargando cartera real..." /> : carteraFiltrada.length === 0 ? <Empty text="No hay clientes para los filtros seleccionados." /> : <><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Cliente</th><th className="px-4 py-3">Destino</th><th className="px-4 py-3">Saldo pendiente</th><th className="px-4 py-3">Cuotas vencidas</th><th className="px-4 py-3">Estado</th></tr></thead><tbody className="divide-y divide-stone-200">{paginaCartera.pageRows.map((item) => <tr key={item.cliente_id}><td className="px-4 py-3.5"><p className="font-semibold text-stone-900">{item.cliente_nombre}</p><p className="text-xs text-stone-500">{item.documento}</p></td><td className="px-4 py-3.5 text-stone-700">{item.destino}</td><td className="px-4 py-3.5 font-semibold text-stone-900">{soles(item.saldo_pendiente_soles)}</td><td className="px-4 py-3.5 text-stone-700">{item.cuotas_vencidas}</td><td className="px-4 py-3.5"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${estadoCartera[item.estado_pago_calculado]}`}>{item.estado_pago_calculado === 'AL_DIA' ? 'Al día' : 'En atraso'}</span></td></tr>)}</tbody></table></div><TablePagination page={paginaCartera.page} totalPages={paginaCartera.totalPages} totalRows={paginaCartera.totalRows} onPageChange={paginaCartera.setPage} /></>}</section>
-      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><div className="flex flex-col gap-3 border-b border-stone-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-stone-900">Cuotas y vencimientos</h2><p className="mt-1 text-xs text-stone-500">{cuotasFiltradas.length} cuotas visibles</p></div><select value={filtroCuota} onChange={(event) => setFiltroCuota(event.target.value as FiltroCuota)} className="min-h-10 rounded-lg border border-stone-300 px-3 text-xs text-stone-800"><option value="PENDIENTES">Pendientes</option><option value="VENCIDAS">Vencidas</option><option value="PROXIMAS">Próximas a vencer</option><option value="PAGADAS">Pagadas</option><option value="TODAS">Todas</option></select></div>{cargando ? <Empty text="Cargando cuotas..." /> : cuotasFiltradas.length === 0 ? <Empty text="No hay cuotas para los filtros seleccionados." /> : <><div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Cliente / pedido</th><th className="px-4 py-3">Cuota</th><th className="px-4 py-3">Importe</th><th className="px-4 py-3">Pagado</th><th className="px-4 py-3">Saldo</th><th className="px-4 py-3">Vencimiento</th><th className="px-4 py-3">Acción</th></tr></thead><tbody className="divide-y divide-stone-200">{paginaCuotas.pageRows.map((item) => <tr key={item.id}><td className="px-4 py-3.5"><p className="font-semibold text-stone-900">{item.cliente_nombre}</p><p className="text-xs text-stone-500">{item.numero_pedido}</p></td><td className="px-4 py-3.5 text-stone-700">#{item.numero}</td><td className="px-4 py-3.5 text-stone-700">{soles(item.monto)}</td><td className="px-4 py-3.5 text-stone-700">{soles(item.monto_pagado)}</td><td className="px-4 py-3.5 font-semibold text-stone-900">{soles(item.saldo)}</td><td className={`px-4 py-3.5 ${esVencida(item) ? 'font-semibold text-red-700' : 'text-stone-700'}`}>{formatearFechaPeru(`${item.vencimiento}T00:00:00`, false)}{esVencida(item) && <span className="block text-xs">Vencida</span>}</td><td className="px-4 py-3.5">{puedeCobrar && !item.pagada && <button type="button" onClick={() => { setCuotaSeleccionada(item.id); setMonto(String(item.saldo)); }} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Cobrar</button>}</td></tr>)}</tbody></table></div><TablePagination page={paginaCuotas.page} totalPages={paginaCuotas.totalPages} totalRows={paginaCuotas.totalRows} onPageChange={paginaCuotas.setPage} /></>}</section>
-      {puedeCobrar && <form onSubmit={guardarCobro} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6"><div className="mb-4 flex items-center gap-2"><CreditCard className="h-5 w-5 text-emerald-700" /><div><h2 className="font-bold text-stone-900">Registrar cobro</h2><p className="text-xs text-stone-500">La operación se registra mediante el flujo autorizado.</p></div></div><div className="grid gap-3 sm:grid-cols-3"><label className="text-xs font-semibold text-stone-700 sm:col-span-1">Cuota<select required value={cuotaSeleccionada} onChange={(event) => { const cuota = cuotas.find((item) => item.id === event.target.value); setCuotaSeleccionada(event.target.value); setMonto(cuota ? String(cuota.saldo) : ''); }} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona una cuota pendiente</option>{cuotas.filter((item) => !item.pagada).map((item) => <option key={item.id} value={item.id}>{item.cliente_nombre} · {item.numero_pedido} · saldo {soles(item.saldo)}</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Monto recibido<input required type="number" min="0.01" step="0.01" max={cuotaElegida?.saldo} value={monto} onChange={(event) => setMonto(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Recibo interno<input required value={recibo} onChange={(event) => setRecibo(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label></div><button type="submit" disabled={guardando} className="mt-4 min-h-11 rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? 'Registrando...' : 'Registrar cobro'}</button></form>}
+      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><div className="flex flex-col gap-3 border-b border-stone-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-stone-900">Cuotas y vencimientos</h2><p className="mt-1 text-xs text-stone-500">{cuotasFiltradas.length} cuotas visibles</p></div><select value={filtroCuota} onChange={(event) => setFiltroCuota(event.target.value as FiltroCuota)} className="min-h-10 rounded-lg border border-stone-300 px-3 text-xs text-stone-800"><option value="PENDIENTES">Pendientes</option><option value="VENCIDAS">Vencidas</option><option value="PROXIMAS">Próximas a vencer</option><option value="PAGADAS">Pagadas</option><option value="TODAS">Todas</option></select></div>{cargando ? <Empty text="Cargando cuotas..." /> : cuotasFiltradas.length === 0 ? <Empty text="No hay cuotas para los filtros seleccionados." /> : <><div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Cliente / pedido</th><th className="px-4 py-3">Cuota</th><th className="px-4 py-3">Importe</th><th className="px-4 py-3">Pagado</th><th className="px-4 py-3">Saldo</th><th className="px-4 py-3">Vencimiento</th><th className="px-4 py-3">Acción</th></tr></thead><tbody className="divide-y divide-stone-200">{paginaCuotas.pageRows.map((item) => <tr key={item.id}><td className="px-4 py-3.5"><p className="font-semibold text-stone-900">{item.cliente_nombre}</p><p className="text-xs text-stone-500">{item.numero_pedido}</p></td><td className="px-4 py-3.5 text-stone-700">#{item.numero}</td><td className="px-4 py-3.5 text-stone-700">{soles(item.monto)}</td><td className="px-4 py-3.5 text-stone-700">{soles(item.monto_pagado)}</td><td className="px-4 py-3.5 font-semibold text-stone-900">{soles(item.saldo)}</td><td className={`px-4 py-3.5 ${esVencida(item) ? 'font-semibold text-red-700' : 'text-stone-700'}`}>{formatearFechaPeru(`${item.vencimiento}T00:00:00`, false)}{esVencida(item) && <span className="block text-xs">Vencida</span>}</td><td className="px-4 py-3.5">{puedeCobrar && !item.pagada && <button type="button" onClick={() => { setCuotaSeleccionada(item.id); setMonto(String(item.saldo)); campoMonto.current?.focus(); }} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Cobrar</button>}</td></tr>)}</tbody></table></div><TablePagination page={paginaCuotas.page} totalPages={paginaCuotas.totalPages} totalRows={paginaCuotas.totalRows} onPageChange={paginaCuotas.setPage} /></>}</section>
+      {puedeCobrar && <form onSubmit={guardarCobro} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6"><div className="mb-4 flex items-center gap-2"><CreditCard className="h-5 w-5 text-emerald-700" /><div><h2 className="font-bold text-stone-900">Registrar cobro</h2><p className="text-xs text-stone-500">La operación se registra mediante el flujo autorizado.</p></div></div><div className="grid gap-3 sm:grid-cols-3"><label className="text-xs font-semibold text-stone-700 sm:col-span-1">Cuota<select required value={cuotaSeleccionada} onChange={(event) => { const cuota = cuotas.find((item) => item.id === event.target.value); setCuotaSeleccionada(event.target.value); setMonto(cuota ? String(cuota.saldo) : ''); }} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900"><option value="">Selecciona una cuota pendiente</option>{cuotas.filter((item) => !item.pagada).map((item) => <option key={item.id} value={item.id}>{item.cliente_nombre} · {item.numero_pedido} · saldo {soles(item.saldo)}</option>)}</select></label><label className="text-xs font-semibold text-stone-700">Monto recibido<input ref={campoMonto} required type="number" min="0.01" step="0.01" max={cuotaElegida?.saldo} value={monto} onChange={(event) => setMonto(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label><label className="text-xs font-semibold text-stone-700">Recibo interno<input required value={recibo} onChange={(event) => setRecibo(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-900" /></label></div><button type="submit" disabled={guardando} className="mt-4 min-h-11 rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? 'Registrando...' : 'Registrar cobro'}</button></form>}
       <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"><Header titulo="Historial de cobros" subtitulo={`${cobros.length} registros recientes`} onRefresh={() => void cargar()} cargando={cargando} />{cobros.length === 0 ? <Empty text="No hay cobros registrados." /> : <><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-stone-50 text-xs font-semibold text-stone-600"><tr><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Cliente / pedido</th><th className="px-4 py-3">Importe</th><th className="px-4 py-3">Recibo</th><th className="px-4 py-3">Responsable</th></tr></thead><tbody className="divide-y divide-stone-200">{paginaCobros.pageRows.map((item) => <tr key={item.id}><td className="px-4 py-3.5 text-stone-700">{formatearFechaPeru(item.fecha)}</td><td className="px-4 py-3.5"><p className="font-semibold text-stone-900">{item.cliente_nombre}</p><p className="text-xs text-stone-500">{item.numero_pedido}</p></td><td className="px-4 py-3.5 font-semibold text-emerald-700">{soles(item.monto)}</td><td className="px-4 py-3.5 font-mono text-xs text-stone-700">{item.recibo_numero}</td><td className="px-4 py-3.5 text-stone-700">{item.cajero_nombre}</td></tr>)}</tbody></table></div><TablePagination page={paginaCobros.page} totalPages={paginaCobros.totalPages} totalRows={paginaCobros.totalRows} onPageChange={paginaCobros.setPage} /></>}</section>
     </div>
   );
