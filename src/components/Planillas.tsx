@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CalendarDays, ChevronDown, Menu, X, Calculator, Clock, FileText, Gift, HandCoins, IdCard, Lock, Palmtree, Pencil, Receipt, RefreshCw, Search, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, CalendarDays, Calculator, Clock, FileText, Gift, HandCoins, IdCard, Lock, Palmtree, Pencil, Receipt, RefreshCw, Search, Users } from 'lucide-react';
 import { Alerta, AvisoFlotante, Encabezado, Etiqueta, Indicador, Modal, Vacio } from './planillaComponentes';
 import type { PerfilUsuario } from '../types/erp';
 import type { ColaboradorPlanilla, ContratoPlanilla, ContratoPlanillaInput } from '../types/planillas';
@@ -19,6 +19,7 @@ import { AFP_PLANILLA } from '../types/planillas';
 import { EMPRESA, NOMBRE_REGIMEN, REGLAS_REGIMEN } from '../config/empresa';
 
 import { boton, campo, panel, secundario } from './planillaUi';
+import { SubmenuModulo, type GrupoSubmenu } from './SubmenuModulo';
 const hoy = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima' }).format(new Date());
 const fecha = (d: string | null) => d ? d.split('-').reverse().join('/') : 'Sin fecha de fin';
 const vigente = (c: ContratoPlanilla, d: string) => c.fecha_inicio <= d && (!c.fecha_fin || c.fecha_fin >= d);
@@ -137,7 +138,7 @@ const PlanillaContratos: React.FC<{ usuarioActual: PerfilUsuario }> = ({ usuario
 
 // Navegación del módulo agrupada por tareas, con el flujo mensual de la planilla.
 type Vista = 'contratos' | 'ficha' | 'asistencia' | 'incidencias' | 'consolidado' | 'conceptos' | 'mensual' | 'liquidacion' | 'automatico' | 'beneficios' | 'vacaciones' | 'honorarios' | 'cierre';
-const GRUPOS: { titulo: string; items: { id: Vista; texto: string; ayuda: string; Icono: typeof Users }[] }[] = [
+const GRUPOS: GrupoSubmenu<Vista>[] = [
   { titulo: 'Personal', items: [
     { id: 'contratos', texto: 'Personal y contratos', ayuda: 'Contratos y régimen laboral', Icono: Users },
     { id: 'ficha', texto: 'Ficha del trabajador', ayuda: 'DNI, CUSPP, cuentas y seguros', Icono: IdCard },
@@ -169,59 +170,12 @@ const FLUJO: { id: Vista; texto: string }[] = [
 
 export const Planillas: React.FC<{ usuarioActual: PerfilUsuario }> = ({ usuarioActual }) => {
   const [vista, setVista] = useState<Vista>('asistencia');
-  const [abierto, setAbierto] = useState<string | null>(null);
-  const [menuMovil, setMenuMovil] = useState(false);
-  const barra = useRef<HTMLElement | null>(null);
-  // Cierra el desplegable al hacer clic fuera o al presionar Escape.
-  useEffect(() => {
-    const fuera = (e: MouseEvent) => { if (barra.current && !barra.current.contains(e.target as Node)) setAbierto(null); };
-    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') { setAbierto(null); setMenuMovil(false); } };
-    document.addEventListener('mousedown', fuera); document.addEventListener('keydown', tecla);
-    return () => { document.removeEventListener('mousedown', fuera); document.removeEventListener('keydown', tecla); };
-  }, []);
   if (!usuarioActual.activo || !usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_finanzas')) return <div className={panel}>Acceso no autorizado.</div>;
   const paso = FLUJO.findIndex(x => x.id === vista);
-  const grupoActivo = GRUPOS.find(g => g.items.some(i => i.id === vista));
-  const itemActivo = grupoActivo?.items.find(i => i.id === vista);
-  const ir = (id: Vista) => { setVista(id); setAbierto(null); setMenuMovil(false); };
+  const ir = (id: Vista) => setVista(id);
   const contenido = vista==='ficha' ? <PlanillaFicha usuarioActual={usuarioActual}/> : vista==='conceptos' ? <PlanillaConceptos usuarioActual={usuarioActual}/> : vista==='honorarios' ? <PlanillaHonorarios usuarioActual={usuarioActual}/> : vista==='vacaciones' ? <PlanillaVacacionesCese usuarioActual={usuarioActual}/> : vista==='cierre' ? <PlanillaCierreReportes usuarioActual={usuarioActual}/> : vista==='automatico' ? <PlanillaAutomatica usuarioActual={usuarioActual}/> : vista==='beneficios' ? <PlanillaBeneficios usuarioActual={usuarioActual}/> : vista==='contratos' ? <PlanillaContratos usuarioActual={usuarioActual}/> : vista==='mensual' ? <PlanillaMensual usuarioActual={usuarioActual}/> : vista==='liquidacion' ? <PlanillaLiquidacion usuarioActual={usuarioActual}/> : <PlanillaAsistencia usuarioActual={usuarioActual} vista={vista}/>;
   return <div className="space-y-5">
-    <nav ref={barra} aria-label="Secciones de planillas" className="relative z-30 rounded-2xl bg-[#0F472D] shadow-md">
-      {/* Escritorio: barra horizontal con menús desplegables */}
-      <ul className="hidden items-stretch gap-1 px-3 lg:flex">
-        {GRUPOS.map(g => {
-          const activo = g === grupoActivo; const simple = g.items.length === 1; const desplegado = abierto === g.titulo;
-          return <li key={g.titulo} className="relative" onMouseEnter={() => !simple && setAbierto(g.titulo)} onMouseLeave={() => setAbierto(a => a === g.titulo ? null : a)}>
-            <button type="button" aria-haspopup={simple ? undefined : 'menu'} aria-expanded={simple ? undefined : desplegado}
-              onClick={() => simple ? ir(g.items[0].id) : setAbierto(g.titulo)}
-              className={`flex h-14 items-center gap-1.5 px-3 text-sm font-extrabold uppercase tracking-wide transition ${activo ? 'text-[#F4B82E]' : 'text-white hover:text-[#F4B82E]'}`}>
-              <span className={`border-b-2 pb-0.5 ${activo ? 'border-[#F4B82E]' : 'border-transparent'}`}>{g.titulo}</span>
-              {!simple && <ChevronDown className={`h-4 w-4 transition-transform ${desplegado ? 'rotate-180' : ''}`} />}
-            </button>
-            {!simple && desplegado && <div role="menu" className="absolute left-0 top-full w-72 pt-1">
-              <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white py-2 shadow-xl">
-                {g.items.map(({ id, texto, ayuda, Icono }) => <button key={id} type="button" role="menuitem" onClick={() => ir(id)}
-                  className={`flex w-full items-start gap-3 px-4 py-2.5 text-left transition ${vista === id ? 'bg-[#EAF3EC]' : 'hover:bg-stone-50'}`}>
-                  <Icono className="mt-0.5 h-4 w-4 shrink-0 text-[#197348]" />
-                  <span><span className={`block text-sm font-semibold ${vista === id ? 'text-[#197348]' : 'text-stone-800'}`}>{texto}</span><span className="block text-xs text-stone-500">{ayuda}</span></span>
-                </button>)}
-              </div>
-            </div>}
-          </li>;
-        })}
-      </ul>
-      {/* Celular y tableta: botón que despliega todas las secciones */}
-      <div className="lg:hidden">
-        <button type="button" aria-expanded={menuMovil} onClick={() => setMenuMovil(m => !m)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-white">
-          <span><span className="block text-[11px] font-bold uppercase tracking-wider text-[#F4B82E]">{grupoActivo?.titulo}</span><span className="block font-bold">{itemActivo?.texto}</span></span>
-          {menuMovil ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
-        {menuMovil && <div className="space-y-3 border-t border-white/10 px-3 pb-3 pt-2">{GRUPOS.map(g => <div key={g.titulo}>
-          <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#F4B82E]">{g.titulo}</p>
-          {g.items.map(({ id, texto, Icono }) => <button key={id} type="button" onClick={() => ir(id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold ${vista === id ? 'bg-white text-[#197348]' : 'text-white hover:bg-white/10'}`}><Icono className="h-4 w-4 shrink-0" />{texto}</button>)}
-        </div>)}</div>}
-      </div>
-    </nav>
+    <SubmenuModulo grupos={GRUPOS} vista={vista} onCambiar={ir} etiqueta="Secciones de planillas" />
     {paso >= 0 && <ol aria-label="Flujo mensual de la planilla" className="grid grid-cols-2 gap-2 rounded-3xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-4">
       {FLUJO.map((x, i) => <li key={x.id}><button type="button" onClick={() => ir(x.id)} aria-current={i === paso ? 'step' : undefined}
         className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-sm transition ${i === paso ? 'bg-[#EAF3EC] font-bold text-[#197348]' : 'text-stone-500 hover:bg-stone-50'}`}>

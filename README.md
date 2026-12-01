@@ -17,7 +17,7 @@ Sistema web **mobile-first** diseñado para reemplazar cuadernos y hojas de Exce
    VITE_SUPABASE_ANON_KEY="tu-anon-key-publica"
    ```
    *(Nunca guardes claves reales ni la `service_role` key en el código).*
-4. Abre el **SQL Editor** de Supabase y ejecuta, en orden numérico, todos los archivos de `/supabase/migrations/` (01–39 en esta versión). No basta con aplicar solo las primeras seis migraciones; las funciones y permisos de los flujos operativos se agregan en migraciones posteriores. Las primeras seis también están disponibles para copiar desde la pestaña **Migraciones SQL y Guía** de la aplicación:
+4. Abre el **SQL Editor** de Supabase y ejecuta, en orden numérico, todos los archivos de `/supabase/migrations/` (01–50 en esta versión). No basta con aplicar solo las primeras seis migraciones; las funciones y permisos de los flujos operativos se agregan en migraciones posteriores. Las primeras seis también están disponibles para copiar desde la pestaña **Migraciones SQL y Guía** de la aplicación:
    - `01_identidad_y_catalogos.sql` — Roles, perfiles, usuario_roles, clientes, agricultores, variedades, productos, presentaciones, equipos y estibas.
    - `02_acopio_produccion_inventario.sql` — Lotes de cáscara (73 kg/saco, 146 kg/fanega), `cotizaciones_compra` separada, lotes de producción (1 sola variedad), salidas, movimientos de inventario, añejamiento y paradas.
    - `03_comercial_finanzas_garita.sql` — Pedidos, calibración, cuotas, cobros con recibo interno, tickets de subproducto al contado, avisos y tabla `bitacora`.
@@ -220,3 +220,44 @@ Parámetros vigentes usados por defecto: RMV S/ 1,230 desde el 01/10/2026 (D.S. 
 9. **Cierre y reportes**: resumen del mes, provisiones, indicadores, cierre, pago y archivos referenciales para PLAME y AFPnet.
 
 Los archivos de PLAME y AFPnet son referenciales; valida su estructura con el PDT PLAME y AFPnet antes de usarlos.
+
+## Operaciones, calidad, finanzas y gobierno de TI (migraciones 47 a 50)
+
+Aplica en orden, después de la migración 46, desde el **SQL Editor** de Supabase:
+
+| Migración | Qué agrega | Proceso COBIT |
+| --- | --- | --- |
+| `47_operaciones_mantenimiento_produccion.sql` | Plan de mantenimiento preventivo por máquina (frecuencia y responsable), registro de ejecución a tiempo o tarde, repuestos críticos con descuento automático del inventario, plan mensual de producción frente a la capacidad, horas de parada y cuellos de botella. | BAI04 |
+| `48_calidad_trazabilidad.sql` | Análisis de laboratorio por lote (humedad, quebrado, blancura, impurezas, cocción) evaluado en el servidor contra la calibración; **un lote no conforme no puede pasar a orden de despacho**; trazabilidad agricultor → acopio → lote → calidad → pedido → despacho. | BAI04 / APO14 |
+| `49_compras_cobranza_costos.sql` | Órdenes de compra, recepción con ingreso al inventario, cuentas por pagar y pagos a proveedores; antigüedad de la cartera (por vencer, 1-30, 31-60, 61-90, más de 90 días); gastos operativos y costo y margen por lote. | EDM02 |
+| `50_gobierno_ti_cobit.sql` | Cartera de inversiones de TI con caso de negocio, actas de la reunión mensual con acuerdos, respaldos y pruebas de restauración, inventario de datos críticos, detección de duplicados e incompletos, indicadores manuales, niveles de capacidad y **tablero COBIT** con semáforo y regla de escalamiento. | EDM02, APO14, BAI04, BAI02 |
+
+### Dónde se ve cada cambio
+
+Los módulos usan la misma barra de submenú que Planillas (grupos con menús desplegables y menú plegable en el celular) y abren ventanas emergentes para registrar o confirmar.
+
+- **Producción** → *Producción*: Lotes de producción · Plan y capacidad. *Calidad*: Control de calidad · Trazabilidad (ficha en PDF). *Mantenimiento*: Mantenimiento preventivo (calendario) · Repuestos críticos · Paradas de máquina. *Costos*: Costos por lote.
+- **Inventario** → Existencias y ajustes · Stock mínimo e insumos · Repuestos críticos.
+- **Acopio** → Lotes de cáscara · Comprobantes de proveedor · Trazabilidad.
+- **Finanzas y Cobranza** → *Cobranza*: Cartera y cobros · Antigüedad y estados de cuenta. *Compras*: Órdenes de compra · Cuentas por pagar. *Rentabilidad*: Costos por lote (con los gastos del mes).
+- **Gobierno de TI (COBIT)** (menú nuevo) → Tablero COBIT · Actas de reunión · Inversiones de TI · Respaldos · Calidad de datos.
+- **Reportes** → sus tres secciones también usan la barra de submenú.
+
+### Indicadores del tablero
+
+| Proceso | Indicador | Meta |
+| --- | --- | --- |
+| BAI04 | Horas de parada del mes | 30 % menos que la línea base |
+| BAI04 | Mantenimientos preventivos a tiempo | ≥ 90 % |
+| BAI04 | Cumplimiento del plan de producción | ≥ 95 % |
+| APO14 | Registros maestros completos | ≥ 95 % |
+| APO14 | Grupos de posibles duplicados | 0 |
+| APO14 | Prueba de restauración verificada en el trimestre | 100 % |
+| EDM02 | Inversiones con caso de negocio | 100 % |
+| EDM02 | Reducción de horas de trabajo manual | ≥ 30 % |
+| BAI02 | Requisitos del negocio cubiertos | ≥ 90 % |
+
+Semáforo: verde si cumple la meta, ámbar si se desvía hasta 10 %, rojo si se desvía más. Un indicador se **escala** a la gerencia general cuando se desvía más de 10 % dos meses seguidos. Las líneas base, las horas manuales y los requisitos se registran con el botón **Datos del mes** del tablero.
+
+El texto para los informes del curso está en `docs/PROPUESTA_MEJORAS_COBIT.md`. El módulo de seguridad y salud en el trabajo se gestiona en IncidentApp y la conexión con SUNAT queda fuera del alcance.
+

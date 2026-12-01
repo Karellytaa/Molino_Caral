@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useDialogos } from './planillaComponentes';
 import { AlertCircle, CheckCircle2, ClipboardList, Package, Plus, RefreshCw, Search, Truck, X } from 'lucide-react';
 import {
   listarSubproductos,
@@ -57,6 +58,7 @@ function validar(formulario: FormularioTicket, kgDisponible?: number): string | 
 }
 
 export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ usuarioActual }) => {
+  const { dialogos, confirmar, solicitar } = useDialogos();
   const [produccion, setProduccion] = useState<SubproductoProduccion[]>([]);
   const [stock, setStock] = useState<StockSubproducto[]>([]);
   const [tickets, setTickets] = useState<TicketDespacho[]>([]);
@@ -179,7 +181,7 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
   };
 
   const validarSalida = async (ticket: TicketDespacho) => {
-    if (!window.confirm(`¿Validar la salida del ticket ${ticket.numero_ticket}?`)) return;
+    if (!(await confirmar({ titulo: `Validar salida del ticket ${ticket.numero_ticket}`, descripcion: 'Confirma que el vehículo sale de planta con la carga del ticket.', textoConfirmar: 'Validar salida' }))) return;
     setError(null);
     try {
       await validarTicket(ticket.id);
@@ -191,7 +193,8 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
   };
 
   const cobrarTicket = async (ticket: TicketDespacho) => {
-    const recibo = window.prompt(`Recibo para el ticket ${ticket.numero_ticket}:`);
+    const datos = await solicitar({ titulo: `Cobrar ticket ${ticket.numero_ticket}`, campos: [{ nombre: 'recibo', etiqueta: 'Número de recibo interno', requerido: true }], textoConfirmar: 'Registrar cobro' });
+    const recibo = datos?.recibo;
     if (!recibo?.trim()) return;
     setError(null);
     try {
@@ -205,6 +208,7 @@ export const SubproductosDespachos: React.FC<SubproductosDespachosProps> = ({ us
 
   return (
     <div className="space-y-6">
+      {dialogos}
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div><div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#eaf3ec] text-[#197348]"><Truck className="h-5 w-5" /></div><h2 className="text-xl font-bold text-stone-900">Gestión de subproductos y despachos</h2><p className="mt-1 text-sm text-stone-600">Consulta subproductos generados en producción y controla sus salidas mediante tickets.</p></div>

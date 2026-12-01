@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Factory,
   FileBarChart,
+  Gauge,
   Home,
   Landmark,
   LogOut,
@@ -81,7 +82,7 @@ const gruposEnlaces = [
       { codigo: 'INVENTARIO', etiqueta: 'Inventario', icono: Package, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general'] },
       { codigo: 'COMERCIALIZACION', etiqueta: 'Comercialización', icono: ShoppingCart, rolesPermitidos: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'] },
       { codigo: 'COMPROBANTES_VENTA', etiqueta: 'Comprobantes de venta', icono: ReceiptText, rolesPermitidos: ROLES_COMPROBANTES_VENTA },
-      { codigo: 'FINANZAS_COBRANZA', etiqueta: 'Finanzas y Cobranza', icono: Landmark, rolesPermitidos: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
+      { codigo: 'FINANZAS_COBRANZA', etiqueta: 'Finanzas y Cobranza', icono: Landmark, rolesPermitidos: ['gerente_comercial', 'gerente_finanzas', 'gerente_general', 'gerente_operaciones'] },
       { codigo: 'SUBPRODUCTOS_DESPACHOS', etiqueta: 'Subproductos y Despachos', icono: Truck, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_finanzas', 'gerente_general'] },
     ],
   },
@@ -96,6 +97,12 @@ const gruposEnlaces = [
     titulo: 'Recursos humanos',
     enlaces: [
       { codigo: 'PLANILLAS', etiqueta: 'Planillas', icono: ReceiptText, rolesPermitidos: ['gerente_finanzas', 'gerente_general'] },
+    ],
+  },
+  {
+    titulo: 'Gobierno de TI',
+    enlaces: [
+      { codigo: 'GOBIERNO_TI', etiqueta: 'Gobierno de TI (COBIT)', icono: Gauge, rolesPermitidos: ['gerente_general', 'gerente_operaciones', 'gerente_finanzas', 'gerente_comercial', 'gerente_acopio'] },
     ],
   },
   {

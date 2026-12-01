@@ -6,15 +6,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { Catalogos } from './components/Catalogos';
-import { Acopio } from './components/Acopio';
-import { Produccion } from './components/Produccion';
-import { Inventario } from './components/Inventario';
+import { AcopioModulo, FinanzasModulo, GobiernoTI, InventarioModulo, ProduccionModulo } from './components/ModulosConSubmenu';
 import { GestionMantenimientos } from './components/GestionMantenimientos';
 import { ActivosTI } from './components/ActivosTI';
 import { ComprobantesVenta } from './components/ComprobantesVenta';
 import { ROLES_COMPROBANTES_VENTA } from './lib/documentosVentaCompra';
 import { Comercializacion } from './components/Comercializacion';
-import { FinanzasCobranza } from './components/FinanzasCobranza';
 import { Planillas } from './components/Planillas';
 import { SubproductosDespachos } from './components/SubproductosDespachos';
 import { Notificaciones } from './components/Notificaciones';
@@ -55,7 +52,8 @@ const permisosVista: Record<string, RolCodigo[]> = {
   ACTIVOS_TI: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'],
   COMPROBANTES_VENTA: ROLES_COMPROBANTES_VENTA,
   COMERCIALIZACION: ['gerente_operaciones', 'gerente_comercial', 'gerente_general'],
-  FINANZAS_COBRANZA: ['gerente_comercial', 'gerente_finanzas', 'gerente_general'],
+  FINANZAS_COBRANZA: ['gerente_comercial', 'gerente_finanzas', 'gerente_general', 'gerente_operaciones'],
+  GOBIERNO_TI: ['gerente_general', 'gerente_operaciones', 'gerente_finanzas', 'gerente_comercial', 'gerente_acopio'],
   PLANILLAS: ['gerente_finanzas', 'gerente_general'],
   SUBPRODUCTOS_DESPACHOS: ['operario', 'gerente_operaciones', 'gerente_finanzas', 'gerente_general'],
   NOTIFICACIONES: ROLES_CON_NOTIFICACIONES,
@@ -312,9 +310,9 @@ export default function App() {
         )}
 
         {interfazActiva === 'CATALOGOS' && (puedeVerVista('CATALOGOS', usuarioActual.roles) ? <Catalogos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
-        {interfazActiva === 'ACOPIO' && (puedeVerVista('ACOPIO', usuarioActual.roles) ? <Acopio usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
-        {interfazActiva === 'PRODUCCION' && (puedeVerVista('PRODUCCION', usuarioActual.roles) ? <Produccion usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
-        {interfazActiva === 'INVENTARIO' && (puedeVerVista('INVENTARIO', usuarioActual.roles) ? <Inventario usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'ACOPIO' && (puedeVerVista('ACOPIO', usuarioActual.roles) ? <AcopioModulo key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'PRODUCCION' && (puedeVerVista('PRODUCCION', usuarioActual.roles) ? <ProduccionModulo key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'INVENTARIO' && (puedeVerVista('INVENTARIO', usuarioActual.roles) ? <InventarioModulo key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'ACTIVOS_TI' && (puedeVerVista('ACTIVOS_TI', usuarioActual.roles) ? <ActivosTI usuarioActual={usuarioActual} onProgramarMantenimiento={(id) => {
           setActivoMantenimiento(id);
           setInterfazActiva('MANTENIMIENTOS');
@@ -324,7 +322,7 @@ export default function App() {
           : <VistaAccesoDenegado />)}
         {interfazActiva === 'COMERCIALIZACION' && (puedeVerVista('COMERCIALIZACION', usuarioActual.roles) ? <Comercializacion usuarioActual={usuarioActual} onVerComprobantes={() => setInterfazActiva('COMPROBANTES_VENTA')} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'COMPROBANTES_VENTA' && (puedeVerVista('COMPROBANTES_VENTA', usuarioActual.roles) ? <ComprobantesVenta /> : <VistaAccesoDenegado />)}
-        {interfazActiva === 'FINANZAS_COBRANZA' && (puedeVerVista('FINANZAS_COBRANZA', usuarioActual.roles) ? <FinanzasCobranza usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
+        {interfazActiva === 'FINANZAS_COBRANZA' && (puedeVerVista('FINANZAS_COBRANZA', usuarioActual.roles) ? <FinanzasModulo key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'SUBPRODUCTOS_DESPACHOS' && (puedeVerVista('SUBPRODUCTOS_DESPACHOS', usuarioActual.roles) ? <SubproductosDespachos usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'NOTIFICACIONES' && (puedeVerVista('NOTIFICACIONES', usuarioActual.roles) ? (
           <Notificaciones
@@ -337,9 +335,10 @@ export default function App() {
           />
         ) : <VistaAccesoDenegado />)}
         {interfazActiva === 'REPORTES' && <Reportes usuarioActual={usuarioActual} />}
+        {interfazActiva === 'GOBIERNO_TI' && (puedeVerVista('GOBIERNO_TI', usuarioActual.roles) ? <GobiernoTI key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
         {interfazActiva === 'PLANILLAS' && (puedeVerVista('PLANILLAS', usuarioActual.roles) ? <Planillas key={usuarioActual.id} usuarioActual={usuarioActual} /> : <VistaAccesoDenegado />)}
 
-        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'ACTIVOS_TI', 'MANTENIMIENTOS', 'COMERCIALIZACION', 'COMPROBANTES_VENTA', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES', 'PLANILLAS'].includes(interfazActiva) && (
+        {!['INICIO', 'IF-02', 'IF-03', 'SEDES', 'MAPA-ROLES', 'CATALOGOS', 'ACOPIO', 'PRODUCCION', 'INVENTARIO', 'ACTIVOS_TI', 'MANTENIMIENTOS', 'COMERCIALIZACION', 'COMPROBANTES_VENTA', 'FINANZAS_COBRANZA', 'SUBPRODUCTOS_DESPACHOS', 'NOTIFICACIONES', 'REPORTES', 'PLANILLAS', 'GOBIERNO_TI'].includes(interfazActiva) && (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <h2 className="text-xl font-bold text-stone-900">Módulo en preparación</h2>
             <p className="mt-2 text-sm text-stone-600">

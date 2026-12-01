@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useDialogos } from './planillaComponentes';
 import { AlertCircle, CheckCircle2, Factory, Plus, RefreshCw, Search, X } from 'lucide-react';
 import {
   decidirLoteProduccion,
@@ -10,7 +11,6 @@ import {
   registrarLoteProduccion,
   SalidaLoteProduccion,
 } from '../lib/produccion';
-import { ParadasMaquina } from './ParadasMaquina';
 import { PerfilUsuario } from '../types/erp';
 import { fechaCalendarioPeru, tienePermisoPorRoles } from '../utils/erpRules';
 import { TablePagination, useTablePagination } from './useTablePagination';
@@ -142,8 +142,8 @@ function DetalleSalidas({ lote, onCerrar }: { lote: LoteProduccion; onCerrar: ()
 }
 
 export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
+  const { dialogos, confirmar } = useDialogos();
   const [loteDetalle, setLoteDetalle] = useState<LoteProduccion | null>(null);
-  const [verParadas, setVerParadas] = useState(false);
   const [lotes, setLotes] = useState<LoteProduccion[]>([]);
   const [materiasPrimas, setMateriasPrimas] = useState<MateriaPrimaProduccion[]>([]);
   const [productos, setProductos] = useState<ProductoProduccion[]>([]);
@@ -242,7 +242,7 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
 
   const decidir = async (lote: LoteProduccion, decision: 'APROBADO' | 'RECHAZADO') => {
     const accion = decision === 'APROBADO' ? 'aprobar' : 'rechazar';
-    if (!window.confirm(`¿Deseas ${accion} el lote ${lote.codigo_lote}?`)) return;
+    if (!(await confirmar({ titulo: `${decision === 'APROBADO' ? 'Aprobar' : 'Rechazar'} lote ${lote.codigo_lote}`, descripcion: decision === 'APROBADO' ? 'El lote pasará al inventario y podrá venderse si aprueba el control de calidad.' : 'El lote quedará rechazado y no se podrá vender.', textoConfirmar: decision === 'APROBADO' ? 'Aprobar' : 'Rechazar', peligro: decision === 'RECHAZADO' }))) return;
     setError(null);
     try {
       await decidirLoteProduccion(lote.id, decision);
@@ -253,10 +253,9 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
     }
   };
 
-  if (verParadas) return <ParadasMaquina usuario={usuarioActual} onVolver={() => setVerParadas(false)} />;
-
   return (
     <div className="space-y-6">
+      {dialogos}
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -265,10 +264,6 @@ export const Produccion: React.FC<ProduccionProps> = ({ usuarioActual }) => {
             <p className="mt-1 text-sm text-stone-600">Registra el procesamiento, sus salidas y el rendimiento por lote.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setVerParadas(true)}
-              className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50">
-              {puedeRegistrar ? 'Gestionar paradas' : 'Ver paradas'}
-            </button>
             {puedeRegistrar && <button type="button" onClick={() => { setError(null); setModal(true); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800"><Plus className="h-4 w-4" />Nuevo lote</button>}
           </div>
         </div>

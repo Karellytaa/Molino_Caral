@@ -17,6 +17,8 @@ import { ReporteComprobantesProveedor } from './ReporteComprobantesProveedor';
 
 interface AcopioProps {
   usuarioActual: PerfilUsuario;
+  /** Sección del submenú: recepciones de cáscara o comprobantes de proveedor. */
+  seccion?: 'recepciones' | 'comprobantes';
 }
 
 interface FormularioAcopio {
@@ -67,7 +69,7 @@ function validar(formulario: FormularioAcopio): string | null {
   return null;
 }
 
-export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
+export const Acopio: React.FC<AcopioProps> = ({ usuarioActual, seccion = 'recepciones' }) => {
   const [gestionCatalogo, setGestionCatalogo] = useState<'proveedores' | 'agricultores' | null>(null);
   const [lotes, setLotes] = useState<LoteCascara[]>([]);
   const [agricultores, setAgricultores] = useState<Awaited<ReturnType<typeof listarAcopio>>['catalogos']['agricultores']>([]);
@@ -189,6 +191,8 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
     );
   }
 
+  if (seccion === 'comprobantes') return <ReporteComprobantesProveedor agricultores={agricultores} usuarioActual={usuarioActual} />;
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
@@ -309,8 +313,6 @@ export const Acopio: React.FC<AcopioProps> = ({ usuarioActual }) => {
           </>
         )}
       </section>
-
-      <ReporteComprobantesProveedor agricultores={agricultores} usuarioActual={usuarioActual} />
 
       {loteComprobantes && (
         <ComprobantesProveedor
