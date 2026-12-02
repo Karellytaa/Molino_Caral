@@ -20,6 +20,7 @@ export const KPI_CODIGOS = ['HORAS_PARADA', 'PREVENTIVO_A_TIEMPO', 'CUMPLIMIENTO
 
 export function InversionesTI({ usuarioActual }: { usuarioActual: PerfilUsuario }) {
   const esGG = usuarioActual.roles.includes('gerente_general');
+  const puedeAdministrar = esGG || usuarioActual.roles.includes('gerente_ti');
   const { dialogos, solicitar } = useDialogos();
   const [lista, setLista] = useState<InversionTI[]>([]);
   const [form, setForm] = useState<{ id: string | null; d: InversionInput } | null>(null);
@@ -51,7 +52,7 @@ export function InversionesTI({ usuarioActual }: { usuarioActual: PerfilUsuario 
   return <div className="space-y-5">
     {dialogos}
     <Encabezado titulo="Cartera de inversiones de TI" descripcion="Cada inversión necesita un caso de negocio antes de aprobarse. Se revisa cada trimestre y al cerrarla se compara el beneficio real con el estimado (EDM02)."
-      acciones={<><button type="button" className={secundario} onClick={() => void cargar()} disabled={cargando}><RefreshCw className="h-4 w-4" />Actualizar</button>{esGG && <button type="button" className={boton} onClick={() => abrir()}><Plus className="h-4 w-4" />Nueva inversión</button>}</>}>
+      acciones={<><button type="button" className={secundario} onClick={() => void cargar()} disabled={cargando}><RefreshCw className="h-4 w-4" />Actualizar</button>{puedeAdministrar && <button type="button" className={boton} onClick={() => abrir()}><Plus className="h-4 w-4" />Nueva inversión</button>}</>}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Indicador etiqueta="Inversiones vigentes" valor={cargando ? '—' : vigentes.length} detalle={soles(vigentes.reduce((s, i) => s + Number(i.costo_estimado), 0))} />
         <Indicador etiqueta="Con caso de negocio" valor={vigentes.length ? `${Math.round(conCaso.length / vigentes.length * 100)} %` : '—'} tono={conCaso.length === vigentes.length ? 'verde' : 'rojo'} detalle="Meta 100 %" />
@@ -70,7 +71,7 @@ export function InversionesTI({ usuarioActual }: { usuarioActual: PerfilUsuario 
           <div className="mt-3"><FilaImporte etiqueta="Costo estimado" valor={soles(i.costo_estimado)} /><FilaImporte etiqueta="Beneficio estimado" valor={`${soles(i.beneficio_estimado)}${roi !== null ? ` (ROI ${roi} %)` : ''}`} />
             {i.beneficio_real !== null && <FilaImporte etiqueta="Beneficio real" valor={soles(i.beneficio_real)} fuerte />}</div>
           <p className="mt-2 text-xs text-stone-500">{i.ultima_revision ? `Última revisión ${fechaPe(i.ultima_revision)}: ${i.nota_revision}` : 'Sin revisiones'}</p>
-          {esGG && !['CERRADA', 'DESCARTADA'].includes(i.estado) && <div className="mt-auto flex gap-2 pt-3"><button type="button" className={secundario} onClick={() => abrir(i)}>Editar</button>{i.estado !== 'PROPUESTA' && <button type="button" className={secundario} onClick={() => void revisar(i)}><CalendarCheck className="h-4 w-4" />Revisar</button>}</div>}
+          {puedeAdministrar && !['CERRADA', 'DESCARTADA'].includes(i.estado) && <div className="mt-auto flex gap-2 pt-3"><button type="button" className={secundario} onClick={() => abrir(i)}>Editar</button>{esGG && i.estado !== 'PROPUESTA' && <button type="button" className={secundario} onClick={() => void revisar(i)}><CalendarCheck className="h-4 w-4" />Revisar</button>}</div>}
         </div>; })}</div>}
 
     <Modal abierto={!!form} titulo={form?.id ? 'Editar inversión' : 'Nueva inversión de TI'} ancho="xl" onCerrar={() => setForm(null)}
@@ -92,7 +93,7 @@ export function InversionesTI({ usuarioActual }: { usuarioActual: PerfilUsuario 
 }
 
 export function ActasReunion({ usuarioActual }: { usuarioActual: PerfilUsuario }) {
-  const puede = usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_operaciones' || r === 'gerente_finanzas');
+  const puede = usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_operaciones' || r === 'gerente_finanzas' || r === 'gerente_ti');
   const { dialogos, solicitar } = useDialogos();
   const [actas, setActas] = useState<ActaReunion[]>([]);
   const [acuerdos, setAcuerdos] = useState<AcuerdoActa[]>([]);

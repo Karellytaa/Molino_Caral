@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  actualizarTecnicoIncidentApp,
   crearTecnicoIncidentApp,
   obtenerCuentaColaboradorIncidentApp,
   listarAreasEmpresaERP,
@@ -61,6 +62,7 @@ const ETIQUETA_ROL: Record<RolCodigo, string> = {
   gerente_comercial: 'Gerente Comercial',
   gerente_finanzas: 'Gerente de Finanzas',
   gerente_acopio: 'Gerente de Acopio',
+  gerente_ti: 'Gerente de TI',
 };
 
 const ETIQUETA_AREA: Record<string, string> = {
@@ -75,6 +77,13 @@ const ETIQUETA_AREA: Record<string, string> = {
   LINEA_ANEJADO: 'Línea de añejado',
 };
 
+const AREAS_PRODUCCION_CALIDAD = [
+  'PRODUCCION_CALIDAD',
+  'LINEA_MOLIENDA_PAJILLA',
+  'LINEA_PILADO',
+  'LINEA_ANEJADO',
+];
+
 interface UsuarioTablaIF02 extends PerfilUsuario {
   tecnicoMovil: TecnicoIncidentApp | null;
   soloMovil: boolean;
@@ -88,7 +97,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
   onIrABitacora,
 }) => {
   const [busqueda, setBusqueda] = useState('');
-  const [filtroRol, setFiltroRol] = useState<string>('TODOS');
+  const [filtroArea, setFiltroArea] = useState<string>('TODOS');
+  const [filtroLinea, setFiltroLinea] = useState<string>('TODAS');
+  const [filtroTipoColaborador, setFiltroTipoColaborador] = useState<'TODOS' | 'GERENTES'>('TODOS');
   const [tecnicos, setTecnicos] = useState<TecnicoIncidentApp[]>([]);
   const [cargandoTecnicos, setCargandoTecnicos] = useState(false);
   const [errorTecnicos, setErrorTecnicos] = useState<string | null>(null);
@@ -186,11 +197,18 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
   }, [tecnicos, usuarios]);
 
   const usuariosFiltrados = useMemo(() => filasUsuarios.filter((u) => {
-    if (filtroRol === 'TECNICO' && !u.tecnicoMovil) return false;
-    if (filtroRol !== 'TODOS' && filtroRol !== 'TECNICO'
-        && (u.soloMovil || !u.roles.includes(filtroRol as RolCodigo))) {
-      return false;
+    if (filtroArea === 'TECNICO' && !u.tecnicoMovil) return false;
+    if (filtroArea !== 'TODOS' && filtroArea !== 'TECNICO') {
+      const areasCoincidentes = filtroArea === 'PRODUCCION_CALIDAD'
+        ? filtroLinea === 'TODAS'
+          ? AREAS_PRODUCCION_CALIDAD
+          : [filtroLinea]
+        : [filtroArea];
+      if (u.soloMovil || !(u.areas_codigos || []).some((codigo) => areasCoincidentes.includes(codigo))) {
+        return false;
+      }
     }
+    if (filtroTipoColaborador === 'GERENTES' && u.tipo_colaborador !== 'GERENTE') return false;
     const q = busqueda.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -202,7 +220,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
         (ETIQUETA_AREA[codigo] || codigo).toLowerCase().includes(q)
       )
     );
-  }), [busqueda, filtroRol, filasUsuarios]);
+  }), [busqueda, filtroArea, filtroLinea, filtroTipoColaborador, filasUsuarios]);
   const paginaUsuarios = useTablePagination(usuariosFiltrados);
 
   if (!tieneAccesoRLS) {
@@ -341,7 +359,6 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
           tipo_colaborador: 'EMPLEADO',
           areas_codigos: u.areas_codigos?.length === 1 ? [...u.areas_codigos] : [],
           puede_gestionar_incidentes: false,
-          cargo: 'Empleado',
           rol_incidentapp: undefined,
           empresa_id: undefined,
           sucursal_id: undefined,
@@ -356,7 +373,6 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
           ...actual,
           tipo_colaborador: cuentaMovil.puede_gestionar_incidentes ? 'GERENTE' : 'EMPLEADO',
           puede_gestionar_incidentes: cuentaMovil.puede_gestionar_incidentes,
-          cargo: cuentaMovil.puede_gestionar_incidentes ? 'Gerente de área' : 'Empleado',
         }));
       }
       if (cuentaMovil?.rol === 'ADMIN_GLOBAL') {
@@ -367,7 +383,6 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
           incidentapp_activo: cuentaMovil.activo,
           puede_gestionar_incidentes: cuentaMovil.puede_gestionar_incidentes,
           tipo_colaborador: cuentaMovil.puede_gestionar_incidentes ? 'GERENTE' : 'EMPLEADO',
-          cargo: cuentaMovil.puede_gestionar_incidentes ? 'Gerente de área' : 'Empleado',
           rol_incidentapp: 'ADMIN_GLOBAL',
           empresa_id: '',
           sucursal_id: '',
@@ -390,9 +405,6 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
         tipo_colaborador: cuentaMovil
           ? cuentaMovil.puede_gestionar_incidentes ? 'GERENTE' : 'EMPLEADO'
           : u.tipo_colaborador || 'EMPLEADO',
-        cargo: cuentaMovil?.puede_gestionar_incidentes || u.tipo_colaborador === 'GERENTE'
-          ? 'Gerente de área'
-          : 'Empleado',
         rol_incidentapp: cuentaMovil?.rol && cuentaMovil.rol !== 'TECNICO'
           ? cuentaMovil.rol
           : 'EMPLEADO',
@@ -418,16 +430,18 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     }
   };
 
-  const abrirModalTecnico = async () => {
+  const abrirModalTecnico = async (tecnico?: TecnicoIncidentApp | null) => {
+    if (tecnico === null) return;
     setErrorTecnico(null);
     setErrorCatalogosIncidentApp(null);
     setFormTecnico({
-      nombre: '',
-      correo: '',
+      id: tecnico?.id,
+      nombre: tecnico?.nombre || '',
+      correo: tecnico?.correo || '',
       password: '',
-      empresa_id: '',
-      sucursal_id: '',
-      activo: true,
+      empresa_id: tecnico?.empresa_id || '',
+      sucursal_id: tecnico?.sucursal_id || '',
+      activo: tecnico?.activo ?? true,
     });
     setModalTecnicoAbierto(true);
     setCargandoCatalogosIncidentApp(true);
@@ -438,11 +452,13 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
       ]);
       setEmpresasIncidentApp(empresas);
       setSucursalesIncidentApp(sucursales);
-      const empresaId = empresas[0]?.id || '';
+      const empresaId = tecnico?.empresa_id || empresas[0]?.id || '';
       setFormTecnico((actual) => ({
         ...actual,
         empresa_id: empresaId,
-        sucursal_id: sucursales.find((sucursal) => sucursal.empresa_id === empresaId)?.id || '',
+        sucursal_id: tecnico?.sucursal_id
+          || sucursales.find((sucursal) => sucursal.empresa_id === empresaId)?.id
+          || '',
       }));
       if (empresas.length === 0 || !sucursales.some((sucursal) => sucursal.empresa_id === empresaId)) {
         setErrorCatalogosIncidentApp(
@@ -458,7 +474,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     }
   };
 
-  const manejarCrearTecnico = async (e: React.FormEvent) => {
+  const manejarGuardarTecnico = async (e: React.FormEvent) => {
     e.preventDefault();
     const nombre = formTecnico.nombre.trim();
     const correo = formTecnico.correo.trim();
@@ -482,13 +498,19 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
     setGuardandoTecnico(true);
     setErrorTecnico(null);
     try {
-      await crearTecnicoIncidentApp(formTecnico);
+      if (formTecnico.id) {
+        await actualizarTecnicoIncidentApp(formTecnico.id, formTecnico);
+      } else {
+        await crearTecnicoIncidentApp(formTecnico);
+      }
       await cargarTecnicos();
       setModalTecnicoAbierto(false);
       setExitoConBitacora(false);
-      setExitoMensaje(`Usuario móvil de ${nombre} creado con el rol Técnico. No se creó un perfil ERP.`);
+      setExitoMensaje(formTecnico.id
+        ? `Datos del técnico móvil ${nombre} actualizados.`
+        : `Usuario móvil de ${nombre} creado con el rol Técnico. No se creó un perfil ERP.`);
     } catch (error) {
-      setErrorTecnico(error instanceof Error ? error.message : 'No se pudo crear el usuario técnico móvil.');
+      setErrorTecnico(error instanceof Error ? error.message : 'No se pudo guardar el usuario técnico móvil.');
     } finally {
       setGuardandoTecnico(false);
     }
@@ -729,34 +751,91 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             />
           </div>
 
-          {/* Filtro interactivo por rol */}
-          <div
-            role="group"
-            aria-label="Filtrar usuarios por rol"
-            className="flex flex-wrap items-center gap-1.5 p-1 bg-stone-100 rounded-xl"
-          >
-            {[
-              { id: 'TODOS', label: 'Todos' },
-              { id: 'gerente_operaciones', label: 'G. Operaciones' },
-              { id: 'gerente_general', label: 'G. General' },
-              { id: 'gerente_comercial', label: 'G. Comercial' },
-              { id: 'gerente_finanzas', label: 'G. Finanzas' },
-              { id: 'gerente_acopio', label: 'G. Acopio' },
-              { id: 'TECNICO', label: 'Técnico' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFiltroRol(tab.id)}
-                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  filtroRol === tab.id
-                    ? 'selected-control bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
+          {/* Filtro interactivo por área */}
+          <div className="flex flex-col gap-2">
+            <div
+              role="group"
+              aria-label="Filtrar usuarios por área o tipo de cuenta"
+              className="flex flex-wrap items-center gap-1.5 p-1 bg-stone-100 rounded-xl"
+            >
+              {[
+                { id: 'TODOS', label: 'Todos' },
+                ...Object.entries(ETIQUETA_AREA)
+                  .filter(([codigo]) => !AREAS_PRODUCCION_CALIDAD.slice(1).includes(codigo))
+                  .map(([codigo, label]) => ({ id: codigo, label })),
+                { id: 'TECNICO', label: 'Técnico' },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setFiltroArea(tab.id);
+                    setFiltroLinea('TODAS');
+                    setFiltroTipoColaborador('TODOS');
+                  }}
+                  className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    filtroArea === tab.id
+                      ? 'selected-control bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            {filtroArea === 'PRODUCCION_CALIDAD' && (
+              <div
+                role="group"
+                aria-label="Filtrar Producción y Calidad por línea"
+                className="flex flex-wrap items-center gap-1.5 p-1 bg-emerald-50 rounded-xl"
               >
-                {tab.label}
-              </button>
-            ))}
+                {[
+                  { id: 'TODAS', label: 'Todas las líneas' },
+                  ...AREAS_PRODUCCION_CALIDAD.slice(1).map((codigo) => ({
+                    id: codigo,
+                    label: ETIQUETA_AREA[codigo] || codigo,
+                  })),
+                ].map((linea) => (
+                  <button
+                    key={linea.id}
+                    type="button"
+                    onClick={() => setFiltroLinea(linea.id)}
+                    className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      filtroLinea === linea.id
+                        ? 'selected-control bg-white text-stone-900 shadow-xs'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    {linea.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {filtroArea !== 'TODOS' && filtroArea !== 'TECNICO' && (
+              <div
+                role="group"
+                aria-label={`Filtrar el área ${ETIQUETA_AREA[filtroArea] || filtroArea} por tipo de colaborador`}
+                className="flex flex-wrap items-center gap-1.5 p-1 bg-emerald-50 rounded-xl"
+              >
+                {[
+                  { id: 'TODOS' as const, label: 'Todos' },
+                  { id: 'GERENTES' as const, label: 'Solo gerentes' },
+                ].map((tipo) => (
+                  <button
+                    key={tipo.id}
+                    type="button"
+                    onClick={() => setFiltroTipoColaborador(tipo.id)}
+                    className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      filtroTipoColaborador === tipo.id
+                        ? 'selected-control bg-white text-stone-900 shadow-xs'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    {tipo.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -823,7 +902,18 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   </td>
                   <td className="py-3.5 px-4 text-right">
                     {u.soloMovil ? (
-                      <span className="text-xs text-stone-500">Solo usuario móvil</span>
+                      u.tecnicoMovil ? (
+                        <button
+                          type="button"
+                          onClick={() => void abrirModalTecnico(u.tecnicoMovil)}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-emerald-300 hover:border-emerald-700 bg-white text-emerald-900 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Editar técnico</span>
+                        </button>
+                      ) : (
+                        <span className="text-xs text-stone-500">Solo usuario móvil</span>
+                      )
                     ) : (
                       <button
                         type="button"
@@ -881,9 +971,18 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             </div>
 
             {u.soloMovil ? (
-              <p className="text-xs text-stone-500 text-center">
-                Cuenta técnica móvil independiente; no tiene perfil ERP.
-              </p>
+              u.tecnicoMovil ? (
+                <button
+                  type="button"
+                  onClick={() => void abrirModalTecnico(u.tecnicoMovil)}
+                  className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#197348] text-white text-sm font-semibold flex items-center justify-center gap-2"
+                >
+                  <Edit3 className="w-4 h-4" />
+                  <span>Editar técnico</span>
+                </button>
+              ) : (
+                <p className="text-xs text-stone-500 text-center">Cuenta técnica móvil independiente.</p>
+              )
             ) : (
               <button
                 type="button"
@@ -1149,7 +1248,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     <span className="mt-0.5 block truncate text-xs text-stone-600">
                       {formData.roles.length > 0
                         ? `${formData.roles.length} rol${formData.roles.length === 1 ? '' : 'es'} asignado${formData.roles.length === 1 ? '' : 's'}`
-                        : 'Selecciona al menos un rol ERP'}
+                        : formData.tipo_colaborador === 'GERENTE'
+                          ? 'Selecciona al menos un rol ERP'
+                          : 'Opcional para colaboradores'}
                     </span>
                   </span>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
@@ -1157,14 +1258,18 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                       ? 'bg-amber-100 text-amber-900'
                       : 'bg-stone-100 text-stone-600'
                   }`}>
-                    {formData.roles.length > 0 ? 'Configurado' : 'Requerido'}
+                    {formData.roles.length > 0
+                      ? 'Configurado'
+                      : formData.tipo_colaborador === 'GERENTE' ? 'Requerido' : 'Opcional'}
                   </span>
                   <ChevronDown className="h-4 w-4 shrink-0 text-stone-500 transition-transform group-open:rotate-180" />
                 </summary>
                 <div className="border-t border-stone-200 p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs text-stone-600">
-                      Selecciona los permisos ERP que correspondan; pueden combinarse.
+                      {formData.tipo_colaborador === 'GERENTE'
+                        ? 'Selecciona los permisos ERP que correspondan; pueden combinarse.'
+                        : 'Un colaborador puede guardar su perfil sin roles ERP. Asigna un rol solo si necesita esos permisos.'}
                     </p>
                     <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">
                       Accesos independientes
@@ -1494,7 +1599,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
               <div>
                 <span className="text-xs font-mono text-emerald-800 font-semibold">Solo IncidentApp</span>
                 <h2 id="modal-tecnico-titulo" className="text-lg font-bold text-stone-900">
-                  Registrar técnico móvil
+                  {formTecnico.id ? 'Editar técnico móvil' : 'Registrar técnico móvil'}
                 </h2>
               </div>
               <button
@@ -1508,7 +1613,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
             </div>
 
             <p className="text-sm text-stone-600">
-              Este formulario crea únicamente un usuario de IncidentApp con rol Técnico. No agrega un colaborador ni roles al ERP.
+              {formTecnico.id
+                ? 'Actualiza los datos de acceso y la asignación del técnico en IncidentApp. No modifica perfiles ni roles ERP.'
+                : 'Este formulario crea únicamente un usuario de IncidentApp con rol Técnico. No agrega un colaborador ni roles al ERP.'}
             </p>
 
             {errorCatalogosIncidentApp && (
@@ -1528,7 +1635,7 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                 Cargando empresas y sucursales...
               </div>
             ) : (
-              <form onSubmit={manejarCrearTecnico} className="space-y-4">
+              <form onSubmit={manejarGuardarTecnico} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label htmlFor="tecnico-nombre" className="block text-xs font-semibold text-stone-700 mb-1">
@@ -1560,20 +1667,23 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                   </div>
                   <div>
                     <label htmlFor="tecnico-password" className="block text-xs font-semibold text-stone-700 mb-1">
-                      Contraseña inicial (si es una cuenta nueva)
+                      {formTecnico.id ? 'Nueva contraseña (opcional)' : 'Contraseña inicial (si es una cuenta nueva)'}
                     </label>
                     <input
                       id="tecnico-password"
                       type="password"
-                      minLength={8}
+                      minLength={formTecnico.password ? 8 : undefined}
                       maxLength={128}
                       autoComplete="new-password"
                       value={formTecnico.password || ''}
                       onChange={(e) => setFormTecnico({ ...formTecnico, password: e.target.value })}
+                      placeholder={formTecnico.id ? 'Déjala vacía para conservar la actual' : 'Mínimo 8 caracteres'}
                       className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-stone-300 text-sm"
                     />
                     <p className="text-[11px] text-stone-500 mt-1">
-                      Si el correo ya tiene cuenta en Supabase, déjala vacía para vincularla.
+                      {formTecnico.id
+                        ? 'Déjala vacía para conservar la contraseña actual. Si la cambias, debe tener entre 8 y 128 caracteres.'
+                        : 'Si el correo ya tiene cuenta en Supabase, déjala vacía para vincularla.'}
                     </p>
                   </div>
                   <div>
@@ -1618,17 +1728,16 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                         ))}
                     </select>
                   </div>
+                  <label className="min-h-[46px] mt-5 px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-between cursor-pointer">
+                    <span className="text-sm font-semibold text-stone-800">Técnico móvil activo</span>
+                    <input
+                        type="checkbox"
+                        checked={formTecnico.activo}
+                        onChange={(e) => setFormTecnico({ ...formTecnico, activo: e.target.checked })}
+                        className="w-5 h-5 accent-emerald-700"
+                    />
+                  </label>
                 </div>
-
-                <label className="min-h-[46px] px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-between cursor-pointer">
-                  <span className="text-sm font-semibold text-stone-800">Técnico móvil activo</span>
-                  <input
-                    type="checkbox"
-                    checked={formTecnico.activo}
-                    onChange={(e) => setFormTecnico({ ...formTecnico, activo: e.target.checked })}
-                    className="w-5 h-5 accent-emerald-700"
-                  />
-                </label>
 
                 <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2 border-t border-stone-200">
                   <button
@@ -1650,7 +1759,9 @@ export const IF02UsuariosRoles: React.FC<IF02UsuariosRolesProps> = ({
                     className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#197348] hover:bg-[#145A38] text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {guardandoTecnico && <RefreshCw className="w-4 h-4 animate-spin" />}
-                    {guardandoTecnico ? 'Creando técnico...' : 'Crear solo usuario móvil'}
+                    {guardandoTecnico
+                      ? formTecnico.id ? 'Guardando cambios...' : 'Creando técnico...'
+                      : formTecnico.id ? 'Guardar cambios' : 'Crear solo usuario móvil'}
                   </button>
                 </div>
               </form>

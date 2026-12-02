@@ -86,6 +86,13 @@ export const ROLES_SEMILLA: RolDefinicion[] = [
     descripcion:
       'Administra la recepción de arroz cáscara y los comprobantes de proveedor, sin acceso a cotizaciones de compra.',
   },
+  {
+    id: 'rol-07',
+    codigo: 'gerente_ti',
+    nombre: 'Gerente de TI',
+    descripcion:
+      'Administra los activos tecnológicos, los mantenimientos y el gobierno de TI (COBIT).',
+  },
 ];
 
 // Los 8 colaboradores reales del Molino Caral en Chongoyape (incluyendo usuarios con múltiples roles sumados)
@@ -427,7 +434,7 @@ export const CATALOGO_INTERFACES: DefinicionInterfaz[] = [
     codigo: 'IF-01',
     nombre: 'Ingreso y Cambio de Rol',
     modulo: 'Seguridad y Auditoría',
-    rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general', 'gerente_comercial', 'gerente_finanzas', 'gerente_acopio'],
+    rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_general', 'gerente_comercial', 'gerente_finanzas', 'gerente_acopio', 'gerente_ti'],
     etapa: 1,
     habilitadaEtapa1: true,
     descripcionCorta: 'Autenticación de colaboradores, sesión activa y simulador rápido de los 8 colaboradores.',

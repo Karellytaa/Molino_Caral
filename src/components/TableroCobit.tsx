@@ -25,7 +25,8 @@ const fmt = (k: KpiCobit, v: number | null) => v === null || v === undefined ? '
 export function TableroCobit({ usuarioActual }: { usuarioActual: PerfilUsuario }) {
   const roles = usuarioActual.roles;
   const esGG = roles.includes('gerente_general');
-  const puedeKpi = esGG || roles.includes('gerente_operaciones');
+  const puedeTI = roles.includes('gerente_ti');
+  const puedeKpi = esGG || puedeTI || roles.includes('gerente_operaciones');
   const [mes, setMes] = useState(mesActual());
   const [datos, setDatos] = useState<Tablero | null>(null);
   const [manuales, setManuales] = useState<KpiManual[]>([]);
@@ -77,7 +78,7 @@ export function TableroCobit({ usuarioActual }: { usuarioActual: PerfilUsuario }
     {escalar.length > 0 && <Alerta tono="error" titulo="Escalar a la gerencia general">{escalar.map(k => `${k.proceso} · ${k.nombre}: ${fmt(k, k.valor)} frente a la meta ${fmt(k, k.meta)}`).join(' · ')}. Registra el acuerdo correctivo en las actas.</Alerta>}
 
     <div className="grid gap-5 lg:grid-cols-2">{PROCESOS.map(p => { const lista = kpis.filter(k => k.proceso === p); const cap = datos?.capacidad.find(c => c.proceso === p);
-      return <Tarjeta key={p} titulo={NOMBRE_PROCESO[p]} acciones={cap && <button type="button" disabled={!esGG} onClick={() => setFormCap({ ...cap, evaluador: cap.evaluador || '', revisor: cap.revisor || '', evidencia: cap.evidencia || '' })} className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3EC] px-3 py-1 text-xs font-bold text-[#197348] enabled:hover:bg-emerald-100"><Gauge className="h-3.5 w-3.5" />Capacidad {cap.nivel_actual} / meta {cap.nivel_meta}</button>}>
+      return <Tarjeta key={p} titulo={NOMBRE_PROCESO[p]} acciones={cap && <button type="button" disabled={!esGG && !puedeTI} onClick={() => setFormCap({ ...cap, evaluador: cap.evaluador || '', revisor: cap.revisor || '', evidencia: cap.evidencia || '' })} className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3EC] px-3 py-1 text-xs font-bold text-[#197348] enabled:hover:bg-emerald-100"><Gauge className="h-3.5 w-3.5" />Capacidad {cap.nivel_actual} / meta {cap.nivel_meta}</button>}>
         <div className="space-y-3">{lista.map(k => <div key={k.codigo} className="flex items-start gap-3 rounded-2xl border border-stone-200 p-3">
           <span className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full ${COLOR[k.semaforo]}`} title={TEXTO[k.semaforo]} />
           <div className="min-w-0 flex-1"><p className="font-semibold text-stone-900">{k.nombre}</p>

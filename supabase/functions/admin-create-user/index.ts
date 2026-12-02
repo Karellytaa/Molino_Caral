@@ -15,6 +15,7 @@ const rolesPermitidos = new Set([
   'gerente_comercial',
   'gerente_finanzas',
   'gerente_acopio',
+  'gerente_ti',
 ]);
 
 function respuesta(body: unknown, status = 200) {
@@ -135,13 +136,16 @@ Deno.serve(async (request) => {
   if (!email || password.length < 8 || password.length > 128 || nombre.length < 3 || !/^\d{8}$/.test(dni)) {
     return respuesta({ error: 'Revisa nombre, DNI, correo y contraseña. La contraseña requiere entre 8 y 128 caracteres.' }, 400);
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !cargo || roles.length === 0) {
-    return respuesta({ error: 'Completa el correo, cargo y al menos un rol.' }, 400);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !cargo) {
+    return respuesta({ error: 'Completa el correo y el cargo.' }, 400);
   }
   if (!['GERENTE', 'EMPLEADO'].includes(tipoColaborador)
       || (tipoColaborador === 'GERENTE') !== puedeGestionarIncidentes
       || (tipoColaborador === 'GERENTE' ? areasCodigos.length < 1 : areasCodigos.length !== 1)) {
     return respuesta({ error: 'Selecciona el tipo de colaborador y las áreas que le corresponden.' }, 400);
+  }
+  if (tipoColaborador === 'GERENTE' && roles.length === 0) {
+    return respuesta({ error: 'Asigna al menos un rol ERP al gerente.' }, 400);
   }
   if (roles.some((rol) => !rolesPermitidos.has(rol))) {
     return respuesta({ error: 'Uno de los roles seleccionados no es válido.' }, 400);
@@ -195,13 +199,17 @@ Deno.serve(async (request) => {
   }
   if (!sucursalMobile) return respuesta({ error: 'La sucursal móvil no existe o está inactiva.' }, 404);
 
-  const { data: rolesData, error: rolesError } = await adminClient
-    .from('roles')
-    .select('id, codigo')
-    .in('codigo', roles);
-  if (rolesError || !rolesData || rolesData.length !== roles.length) {
-    console.error('No se pudieron resolver los roles seleccionados:', rolesError?.message);
-    return respuesta({ error: 'No se pudieron resolver los roles seleccionados.' }, 400);
+  let rolesData: Array<{ id: string; codigo: string }> = [];
+  if (roles.length > 0) {
+    const { data, error: rolesError } = await adminClient
+      .from('roles')
+      .select('id, codigo')
+      .in('codigo', roles);
+    if (rolesError || !data || data.length !== roles.length) {
+      console.error('No se pudieron resolver los roles seleccionados:', rolesError?.message);
+      return respuesta({ error: 'No se pudieron resolver los roles seleccionados.' }, 400);
+    }
+    rolesData = data;
   }
 
   const { data: areasData, error: areasError } = await adminClient
@@ -425,18 +433,20 @@ Deno.serve(async (request) => {
     }, 400);
   }
 
-  const { error: asignacionError } = await adminClient.from('usuario_roles').insert(
-    rolesData.map((rol) => ({
-      usuario_id: userId,
-      rol_id: rol.id,
-      asignado_por: actorData.user.id,
-    }))
-  );
-  if (asignacionError) {
-    const errorLimpieza = await eliminarCuentaCreada(userId);
-    return respuesta({
-      error: `No se pudieron asignar los roles: ${asignacionError.message}${errorLimpieza ? ` Además, falló la limpieza de la cuenta: ${errorLimpieza}` : ''}`,
-    }, 400);
+  if (rolesData.length > 0) {
+    const { error: asignacionError } = await adminClient.from('usuario_roles').insert(
+      rolesData.map((rol) => ({
+        usuario_id: userId,
+        rol_id: rol.id,
+        asignado_por: actorData.user.id,
+      }))
+    );
+    if (asignacionError) {
+      const errorLimpieza = await eliminarCuentaCreada(userId);
+      return respuesta({
+        error: `No se pudieron asignar los roles: ${asignacionError.message}${errorLimpieza ? ` Además, falló la limpieza de la cuenta: ${errorLimpieza}` : ''}`,
+      }, 400);
+    }
   }
 
   const { error: mobileInsertError } = await adminClient.from('inc_usuarios').insert({

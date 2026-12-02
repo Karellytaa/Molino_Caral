@@ -53,6 +53,7 @@ const ETIQUETAS_ROL: Record<string, string> = {
   gerente_comercial: 'G. Comercial',
   gerente_finanzas: 'G. Finanzas',
   gerente_acopio: 'G. Acopio',
+  gerente_ti: 'G. TI',
 };
 
 const gruposEnlaces = [
@@ -89,8 +90,8 @@ const gruposEnlaces = [
   {
     titulo: 'Activos',
     enlaces: [
-      { codigo: 'ACTIVOS_TI', etiqueta: 'Registro de activos', icono: QrCode, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
-      { codigo: 'MANTENIMIENTOS', etiqueta: 'Gestión de mantenimientos', icono: CalendarClock, rolesPermitidos: ['operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general'] },
+      { codigo: 'ACTIVOS_TI', etiqueta: 'Registro de activos', icono: QrCode, rolesPermitidos: ['gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general', 'gerente_ti'] },
+      { codigo: 'MANTENIMIENTOS', etiqueta: 'Gestión de mantenimientos', icono: CalendarClock, rolesPermitidos: ['gerente_operaciones', 'gerente_comercial', 'gerente_finanzas', 'gerente_general', 'gerente_ti'] },
     ],
   },
   {
@@ -102,7 +103,7 @@ const gruposEnlaces = [
   {
     titulo: 'Gobierno de TI',
     enlaces: [
-      { codigo: 'GOBIERNO_TI', etiqueta: 'Gobierno de TI (COBIT)', icono: Gauge, rolesPermitidos: ['gerente_general', 'gerente_operaciones', 'gerente_finanzas', 'gerente_comercial', 'gerente_acopio'] },
+      { codigo: 'GOBIERNO_TI', etiqueta: 'Gobierno de TI (COBIT)', icono: Gauge, rolesPermitidos: ['gerente_general', 'gerente_operaciones', 'gerente_finanzas', 'gerente_comercial', 'gerente_acopio', 'gerente_ti'] },
     ],
   },
   {

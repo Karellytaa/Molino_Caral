@@ -15,7 +15,7 @@ const trimestre = (f: string) => `${f.slice(0, 4)}-T${Math.floor((Number(f.slice
 const aCsv = (filas: Record<string, unknown>[]) => { if (!filas.length) return ''; const cols = Object.keys(filas[0]); return '﻿' + [cols.join(','), ...filas.map(f => cols.map(c => { const v = f[c]; const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return `"${s.replaceAll('"', '""')}"`; }).join(','))].join('\n'); };
 
 export function Respaldos({ usuarioActual }: { usuarioActual: PerfilUsuario }) {
-  const puede = usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_operaciones' || r === 'gerente_finanzas');
+  const puede = usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_operaciones' || r === 'gerente_finanzas' || r === 'gerente_ti');
   const [lista, setLista] = useState<Respaldo[]>([]);
   const [form, setForm] = useState<{ fecha: string; tipo: TipoRespaldo; alcance: string; exitoso: boolean; verificada: boolean; observacion: string } | null>(null);
   const [exportando, setExportando] = useState('');
@@ -80,7 +80,7 @@ export function Respaldos({ usuarioActual }: { usuarioActual: PerfilUsuario }) {
 }
 
 export function CalidadDatos({ usuarioActual }: { usuarioActual: PerfilUsuario }) {
-  const esGG = usuarioActual.roles.includes('gerente_general');
+  const puedeEditarDatosCriticos = usuarioActual.roles.some(r => r === 'gerente_general' || r === 'gerente_ti');
   const [dup, setDup] = useState<Duplicado[]>([]);
   const [inc, setInc] = useState<Incompleto[]>([]);
   const [criticos, setCriticos] = useState<DatoCritico[]>([]);
@@ -119,11 +119,11 @@ export function CalidadDatos({ usuarioActual }: { usuarioActual: PerfilUsuario }
           <tbody className="divide-y divide-stone-100">{inc.map(r => <tr key={r.maestro + r.id}><td className="px-3 py-2">{r.maestro}</td><td className="px-3 py-2">{r.nombre}</td><td className="px-3 py-2"><Etiqueta tono="dorado">{r.faltantes}</Etiqueta></td></tr>)}</tbody></table></div>}
       </Tarjeta>
     </div>
-    <Tarjeta titulo="Inventario de datos críticos" descripcion="Qué información es vital para el molino, dónde está y quién responde por ella." acciones={esGG && <button type="button" className={boton} onClick={() => setForm({ id: null, d: nuevo() })}><Plus className="h-4 w-4" />Agregar</button>}>
+    <Tarjeta titulo="Inventario de datos críticos" descripcion="Qué información es vital para el molino, dónde está y quién responde por ella." acciones={puedeEditarDatosCriticos && <button type="button" className={boton} onClick={() => setForm({ id: null, d: nuevo() })}><Plus className="h-4 w-4" />Agregar</button>}>
       {!criticos.length ? <Vacio titulo="Sin datos críticos" /> : <div className="overflow-x-auto"><table className={tabla}><thead className={cabecera}><tr><th className="px-3 py-2">Dato</th><th className="px-3 py-2">Área</th><th className="px-3 py-2">Origen</th><th className="px-3 py-2">Responsable</th><th className="px-3 py-2">Clasificación</th><th className="px-3 py-2">Respaldo</th><th className="px-3 py-2" /></tr></thead>
         <tbody className="divide-y divide-stone-100">{criticos.map(c => <tr key={c.id} className={c.activo ? '' : 'text-stone-400'}><td className="px-3 py-2 font-semibold"><ShieldCheck className="mr-1 inline h-4 w-4 text-[#197348]" />{c.dato}</td><td className="px-3 py-2">{c.area}</td><td className="px-3 py-2 text-xs">{c.tabla_origen || '—'}</td><td className="px-3 py-2">{c.responsable}</td>
           <td className="px-3 py-2"><Etiqueta tono={c.clasificacion === 'CONFIDENCIAL' ? 'rojo' : c.clasificacion === 'INTERNO' ? 'dorado' : 'gris'}>{c.clasificacion}</Etiqueta></td><td className="px-3 py-2">{c.frecuencia_respaldo.toLowerCase()}</td>
-          <td className="px-3 py-2 text-right">{esGG && <button type="button" className="text-sm font-semibold text-[#197348] hover:underline" onClick={() => setForm({ id: c.id, d: { dato: c.dato, area: c.area, tabla_origen: c.tabla_origen || '', responsable: c.responsable, clasificacion: c.clasificacion, frecuencia_respaldo: c.frecuencia_respaldo, activo: c.activo } })}>Editar</button>}</td></tr>)}</tbody></table></div>}
+          <td className="px-3 py-2 text-right">{puedeEditarDatosCriticos && <button type="button" className="text-sm font-semibold text-[#197348] hover:underline" onClick={() => setForm({ id: c.id, d: { dato: c.dato, area: c.area, tabla_origen: c.tabla_origen || '', responsable: c.responsable, clasificacion: c.clasificacion, frecuencia_respaldo: c.frecuencia_respaldo, activo: c.activo } })}>Editar</button>}</td></tr>)}</tbody></table></div>}
     </Tarjeta>
     <Modal abierto={!!form} titulo={form?.id ? 'Editar dato crítico' : 'Nuevo dato crítico'} ancho="lg" onCerrar={() => setForm(null)} pie={<><button type="button" className={secundario} onClick={() => setForm(null)}>Cancelar</button><button form="form-dc" className={boton}>Guardar</button></>}>
       {form && <form id="form-dc" onSubmit={guardar} className="grid gap-3 sm:grid-cols-2">

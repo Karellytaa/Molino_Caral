@@ -16,6 +16,7 @@ export const ROLES_CON_NOTIFICACIONES: RolCodigo[] = [
   'gerente_finanzas',
   'gerente_general',
   'gerente_acopio',
+  'gerente_ti',
 ];
 
 export function fechaCalendarioPeru(fecha: Date = new Date()): string {
@@ -165,12 +166,12 @@ export function validarFormularioUsuario(input: FormularioUsuarioInput): string 
   if (!input.id && (!input.password || input.password.length < 8)) {
     return 'Define una contraseña inicial de al menos 8 caracteres.';
   }
-  if (!input.roles || input.roles.length === 0) {
-    return 'Regla 1: Debes asignar al menos un rol al colaborador.';
-  }
   const areas = [...new Set(input.areas_codigos || [])];
   if (areas.length === 0) {
     return 'Asigna al colaborador al menos un área del molino.';
+  }
+  if (input.tipo_colaborador === 'GERENTE' && (!input.roles || input.roles.length === 0)) {
+    return 'Asigna al menos un rol ERP al gerente.';
   }
   if (input.tipo_colaborador === 'GERENTE' && !input.puede_gestionar_incidentes) {
     return 'Un gerente de área debe tener habilitada la gestión de incidentes.';

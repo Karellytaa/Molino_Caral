@@ -191,7 +191,7 @@ export const InicioERP: React.FC<InicioERPProps> = ({ usuarioActual, onIrAInterf
             className="relative inline-flex min-h-[58px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#e85d04] px-6 py-3 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#c94d00] focus:outline-none focus:ring-2 focus:ring-[#e85d04] focus:ring-offset-2"
           >
             <Building2 className="h-5 w-5" />
-            Ver empresas
+            Ver Catálogos
           </button>
         </div>
       </div>
