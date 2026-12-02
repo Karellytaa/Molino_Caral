@@ -17,7 +17,7 @@ Sistema web **mobile-first** diseñado para reemplazar cuadernos y hojas de Exce
    VITE_SUPABASE_ANON_KEY="tu-anon-key-publica"
    ```
    *(Nunca guardes claves reales ni la `service_role` key en el código).*
-4. Abre el **SQL Editor** de Supabase y ejecuta, en orden numérico, todos los archivos de `/supabase/migrations/` (01–50 en esta versión). No basta con aplicar solo las primeras seis migraciones; las funciones y permisos de los flujos operativos se agregan en migraciones posteriores. Las primeras seis también están disponibles para copiar desde la pestaña **Migraciones SQL y Guía** de la aplicación:
+4. Abre el **SQL Editor** de Supabase y ejecuta, en orden numérico, todos los archivos de `/supabase/migrations/` (01–56 en esta versión). No basta con aplicar solo las primeras seis migraciones; las funciones y permisos de los flujos operativos se agregan en migraciones posteriores. Las primeras seis también están disponibles para copiar desde la pestaña **Migraciones SQL y Guía** de la aplicación:
    - `01_identidad_y_catalogos.sql` — Roles, perfiles, usuario_roles, clientes, agricultores, variedades, productos, presentaciones, equipos y estibas.
    - `02_acopio_produccion_inventario.sql` — Lotes de cáscara (73 kg/saco, 146 kg/fanega), `cotizaciones_compra` separada, lotes de producción (1 sola variedad), salidas, movimientos de inventario, añejamiento y paradas.
    - `03_comercial_finanzas_garita.sql` — Pedidos, calibración, cuotas, cobros con recibo interno, tickets de subproducto al contado, avisos y tabla `bitacora`.
@@ -25,6 +25,13 @@ Sistema web **mobile-first** diseñado para reemplazar cuadernos y hojas de Exce
    - `05_bitacora_triggers_y_rls.sql` — Trigger automático de bitácora inmutable y políticas RLS por rol (incluyendo RLS exclusiva en `cotizaciones_compra` y `bitacora` para `gerente_general`).
    - `06_datos_semilla.sql` — Roles, variedades de Lambayeque (Tinjones, NIR, Ferón, Puntilla), presentaciones (50, 49, 25, 10 y 5 kg), subproductos y los 9 equipos del molino.
    - Para **Subproductos y Despachos**, aplica también `09_integracion_produccion_tickets.sql`, `10_bloqueos_integridad_tickets.sql` y `11_cierre_concurrencia_cobros_stock.sql`; las migraciones posteriores actualizan vistas y permisos por rol. En particular, `37_erp_consulta_despachos_operaciones.sql` habilita las consultas de Operaciones y `39_erp_trazabilidad_produccion_inventario.sql` incorpora los permisos de lectura de salidas aprobadas.
+   - `51_colaboradores_sin_rol_erp.sql` — Permite guardar empleados con exactamente un área y sin roles ERP; los gerentes siguen requiriendo al menos un rol. Despliega también la Edge Function `admin-create-user` actualizada.
+   - `52_erp_gerente_ti.sql` — Crea el rol Gerente de TI y habilita su acceso a activos, mantenimientos y Gobierno de TI. Despliega también `admin-create-user` actualizado.
+   - `53_actualizar_correo_colaborador.sql` — Habilita la actualización sincronizada del correo en Supabase Auth, el perfil ERP y el perfil móvil. Despliega la Edge Function `admin-update-user`.
+   - `54_guardar_datos_completos_colaborador.sql` — Guarda también DNI y todos los datos editados del colaborador en una sola transacción. Mantén desplegada `admin-update-user`.
+   - `55_corregir_asignacion_inicial_area_ti.sql` — Retira la asignación inicial automática de TI para perfiles sin rol Gerente de TI.
+   - `56_reasignar_areas_segun_rol_gerencial.sql` — Asigna a gerentes su área según el rol (Comercial, Acopio, Finanzas u Operaciones) y quita TI a quienes no tienen rol Gerente de TI.
+   - Para editar usuarios técnicos independientes de IncidentApp, despliega también la Edge Function `incident-update-technician`.
 
 ---
 

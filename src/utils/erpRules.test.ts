@@ -96,19 +96,35 @@ test('IF-01 e IF-02: validaciones de formularios rechazan datos inválidos', () 
   assert.notEqual(validarFormularioIngreso('correo-invalido', '123456'), null);
   assert.equal(validarFormularioIngreso('cmendoza@molinocaral.pe', 'caral2026'), null);
 
-  // Usuario sin roles debe fallar (Regla 1)
-  const errSinRol = validarFormularioUsuario({
+  // Un gerente debe tener rol ERP incluso si ya tiene un área asignada.
+  const errGerenteSinRol = validarFormularioUsuario({
     nombre_completo: 'Juan Pérez',
     dni: '45891234',
     email: 'jperez@molinocaral.pe',
-    cargo: 'Operario',
+    cargo: 'Gerente de área',
+    tipo_colaborador: 'GERENTE',
+    areas_codigos: ['OPERACIONES'],
+    telefono: '979112233',
+    activo: true,
+    roles: [],
+    puede_gestionar_incidentes: true,
+  });
+  assert.notEqual(errGerenteSinRol, null);
+
+  const empleadoSinRol = validarFormularioUsuario({
+    nombre_completo: 'Juan Pérez',
+    dni: '45891234',
+    email: 'jperez@molinocaral.pe',
+    password: 'caral2026',
+    cargo: 'Empleado',
     tipo_colaborador: 'EMPLEADO',
     areas_codigos: ['OPERACIONES'],
     telefono: '979112233',
     activo: true,
     roles: [],
+    puede_gestionar_incidentes: false,
   });
-  assert.notEqual(errSinRol, null);
+  assert.equal(empleadoSinRol, null);
 
   // DNI de menos de 8 dígitos debe fallar
   const errDni = validarFormularioUsuario({

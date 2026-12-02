@@ -341,31 +341,44 @@ export async function guardarUsuarioYRolesRPC(
   }
 
   if (supabase && input.id) {
-    const parametrosERP = {
-      p_usuario_id: input.id,
-      p_nombre_completo: input.nombre_completo,
-      p_cargo: input.cargo,
-      p_telefono: input.telefono,
-      p_activo: input.activo,
-      p_roles_codigos: input.roles,
-      p_tipo_colaborador: input.tipo_colaborador,
-      p_areas_codigos: input.areas_codigos,
-      p_gestionar_incidentapp: Boolean(input.incidentapp_gestionar),
-      p_incidentapp_activo: input.incidentapp_activo === true,
-      p_rol_incidentapp: input.rol_incidentapp || null,
-      p_empresa_id: input.empresa_id || null,
-      p_sucursal_id: input.sucursal_id || null,
-      p_puede_gestionar_incidentes: input.puede_gestionar_incidentes === true,
-    };
-    const { error } = await supabase.rpc(
-      'rpc_actualizar_usuario_y_roles_incidentapp_con_areas',
-      parametrosERP
-    );
+    const email = input.email.trim().toLowerCase();
+    const { data, error } = await supabase.functions.invoke('admin-update-user', {
+      body: {
+        usuario_id: input.id,
+        email,
+        nombre_completo: input.nombre_completo.trim(),
+        dni: input.dni.trim(),
+        cargo: input.cargo.trim(),
+        telefono: input.telefono.trim(),
+        activo: input.activo,
+        roles_codigos: input.roles,
+        tipo_colaborador: input.tipo_colaborador,
+        areas_codigos: input.areas_codigos,
+        gestionar_incidentapp: Boolean(input.incidentapp_gestionar),
+        incidentapp_activo: input.incidentapp_activo === true,
+        rol_incidentapp: input.rol_incidentapp || null,
+        empresa_id: input.empresa_id || null,
+        sucursal_id: input.sucursal_id || null,
+        puede_gestionar_incidentes: input.puede_gestionar_incidentes === true,
+      },
+    });
     if (error) {
-      const detalle = error.message.includes('rpc_actualizar_usuario_y_roles_incidentapp_con_areas')
-        ? 'Aplica la migración 31 de áreas de empresa y gestión de incidentes antes de guardar colaboradores.'
-        : error.message;
-      throw new Error(`No se pudo guardar el colaborador y sus áreas: ${detalle}`);
+      let detalle = error.message;
+      if ('context' in error && error.context instanceof Response) {
+        if (error.context.status === 404) {
+          detalle = 'La Edge Function admin-update-user no está desplegada en Supabase.';
+        } else {
+          const respuesta = await error.context.json().catch(() => null);
+          if (respuesta?.error) detalle = respuesta.error;
+        }
+      }
+      if (detalle.includes('rpc_actualizar_usuario_y_roles_incidentapp_con_areas_y_datos')) {
+        detalle = 'Aplica la migración 54 para habilitar la actualización completa del colaborador.';
+      }
+      throw new Error(`No se pudo actualizar el colaborador: ${detalle}`);
+    }
+    if (!data?.actualizado) {
+      throw new Error('El servidor no confirmó la actualización del colaborador.');
     }
 
     const usuariosActualizados = await listarUsuariosERP();
@@ -644,6 +657,44 @@ export async function crearTecnicoIncidentApp(
         'No se pudo conectar con incident-create-user. Verifica que la función esté desplegada en el proyecto Supabase configurado y que su preflight CORS esté habilitado.';
     }
     throw new Error(`No se pudo crear el usuario técnico móvil: ${detalle}`);
+  }
+}
+
+export async function actualizarTecnicoIncidentApp(
+  id: string,
+  input: FormularioTecnicoIncidentApp
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado; no se puede actualizar el usuario técnico móvil.');
+  }
+  const { data, error } = await supabase.functions.invoke('incident-update-technician', {
+    body: {
+      usuario_id: id,
+      nombre: input.nombre.trim(),
+      correo: input.correo.trim().toLowerCase(),
+      password: input.password || undefined,
+      empresa_id: input.empresa_id,
+      sucursal_id: input.sucursal_id,
+      activo: input.activo,
+    },
+  });
+  if (error) {
+    let detalle = error.message;
+    if ('context' in error && error.context instanceof Response) {
+      if (error.context.status === 404) {
+        detalle = 'La Edge Function incident-update-technician no está desplegada en Supabase.';
+      } else {
+        const respuesta = await error.context.json().catch(() => null);
+        if (respuesta?.error) detalle = respuesta.error;
+      }
+    } else if (error.name === 'FunctionsFetchError') {
+      detalle =
+        'No se pudo conectar con incident-update-technician. Verifica que la función esté desplegada y tenga CORS habilitado.';
+    }
+    throw new Error(`No se pudo actualizar el usuario técnico móvil: ${detalle}`);
+  }
+  if (!data?.actualizado) {
+    throw new Error('El servidor no confirmó la actualización del técnico móvil.');
   }
 }
 

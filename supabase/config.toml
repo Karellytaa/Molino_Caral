@@ -3,7 +3,13 @@ project_id = "gudmhcdznkgtxqwwvzpw"
 [functions.admin-create-user]
 verify_jwt = false
 
+[functions.admin-update-user]
+verify_jwt = false
+
 [functions.incident-create-user]
+verify_jwt = false
+
+[functions.incident-update-technician]
 verify_jwt = false
 
 [functions.incident-create-company]

@@ -6,7 +6,8 @@ export type RolCodigo =
   | 'gerente_general'
   | 'gerente_comercial'
   | 'gerente_finanzas'
-  | 'gerente_acopio';
+  | 'gerente_acopio'
+  | 'gerente_ti';
 
 export interface RolDefinicion {
   id: string;
@@ -169,6 +170,7 @@ export interface SucursalIncidentApp {
 }
 
 export interface FormularioTecnicoIncidentApp {
+  id?: string;
   nombre: string;
   correo: string;
   password?: string;
