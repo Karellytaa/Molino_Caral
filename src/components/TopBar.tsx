@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EMPRESA } from '../config/empresa';
 import {
   Bell,
@@ -136,6 +136,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const [avisosAbierto, setAvisosAbierto] = useState(false);
   const [alertasStock, setAlertasStock] = useState<number | null>(null);
+  const avisosRef = useRef<HTMLDivElement | null>(null);
   const puedeVerStock = tienePermisoPorRoles(usuarioActual.roles, [
     'operario', 'gerente_operaciones', 'gerente_comercial', 'gerente_general',
   ]);
@@ -160,6 +161,24 @@ export const TopBar: React.FC<TopBarProps> = ({
       document.removeEventListener('visibilitychange', consultar);
     };
   }, [puedeVerStock, usuarioActual.id, interfazActiva]);
+
+  useEffect(() => {
+    if (!avisosAbierto) return;
+    const cerrarAlInteractuarFuera = (event: MouseEvent) => {
+      if (avisosRef.current && !avisosRef.current.contains(event.target as Node)) {
+        setAvisosAbierto(false);
+      }
+    };
+    const cerrarConEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAvisosAbierto(false);
+    };
+    document.addEventListener('mousedown', cerrarAlInteractuarFuera);
+    document.addEventListener('keydown', cerrarConEscape);
+    return () => {
+      document.removeEventListener('mousedown', cerrarAlInteractuarFuera);
+      document.removeEventListener('keydown', cerrarConEscape);
+    };
+  }, [avisosAbierto]);
 
   const noLeidos = avisosUsuario.filter((aviso) => !aviso.leido);
   const roles = usuarioActual.roles.map((rol) => ETIQUETAS_ROL[rol] || rol).join(' + ');
@@ -189,6 +208,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     .toUpperCase();
 
   const navegar = (codigo: string) => {
+    setAvisosAbierto(false);
     onCambiarInterfaz(codigo);
   };
 
@@ -216,7 +236,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </button>
 
-        <div className="relative ml-auto flex shrink-0 items-center gap-2">
+        <div ref={avisosRef} className="relative ml-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
             aria-label={temaOscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
