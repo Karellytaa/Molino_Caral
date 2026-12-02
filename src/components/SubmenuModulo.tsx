@@ -36,7 +36,7 @@ export function SubmenuModulo<T extends string>({ grupos, vista, onCambiar, etiq
   const itemActivo = grupoActivo?.items.find(i => i.id === vista);
   const ir = (id: T) => { onCambiar(id); setAbierto(null); setMenuMovil(false); };
 
-  return <nav ref={barra} aria-label={etiqueta} className="relative z-30 min-w-0 rounded-2xl bg-[#0F472D] shadow-md">
+  return <nav ref={barra} aria-label={etiqueta} className="relative z-40 min-w-0 rounded-2xl bg-[#0F472D] shadow-md">
     {/* Escritorio: barra horizontal con menús desplegables */}
     <ul className="hidden flex-wrap items-stretch gap-1 px-3 lg:flex">
       {grupos.map(g => {
